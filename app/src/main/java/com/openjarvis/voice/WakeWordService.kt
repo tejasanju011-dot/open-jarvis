@@ -1,7 +1,5 @@
 package com.openjarvis.voice
 
-import ai.picovoice.porcupine.Porcupine
-import ai.picovoice.porcupine.PorcupineManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -12,31 +10,44 @@ import android.os.Build
 import android.os.IBinder
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
-import com.openjarvis.BuildConfig
+import com.openjarvis.R
 import com.openjarvis.agent.AgentCore
 import com.openjarvis.agent.AgentState
-import com.openjarvis.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import org.json.JSONObject
+import org.vosk.Model
+import org.vosk.Recognizer
+import org.vosk.android.RecognitionListener
+import org.vosk.android.SpeechService
+import java.io.BufferedInputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.net.URL
+import java.util.zip.ZipInputStream
 
+/**
+ * Fully local wake-word and command recognition.
+ * The Vosk model is downloaded once on first activation; recognition itself is offline.
+ */
 class WakeWordService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private lateinit var voiceManager: VoiceManager
     private lateinit var agentCore: AgentCore
-    private var porcupineManager: PorcupineManager? = null
-    private var stateJob: Job? = null
-    private var commandInProgress = false
+    private var model: Model? = null
+    private var recognizer: Recognizer? = null
+    private var speechService: SpeechService? = null
+    private var commandMode = false
+    private var busy = false
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        val notification = buildNotification("Offline wake-word detection is starting")
+        val notification = buildNotification("Preparing offline voice recognition")
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         } else {
@@ -47,73 +58,162 @@ class WakeWordService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (BuildConfig.PICOVOICE_ACCESS_KEY.isBlank()) {
-            updateNotification("Setup required: add PICOVOICE_ACCESS_KEY in GitHub Actions secrets")
-            Toast.makeText(this, "Add the PICOVOICE_ACCESS_KEY repository secret to enable offline wake word.", Toast.LENGTH_LONG).show()
-            stopSelf()
-            return START_NOT_STICKY
-        }
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            updateNotification("Microphone permission is required")
             stopSelf()
             return START_NOT_STICKY
         }
-        try {
-            if (porcupineManager == null) {
-                porcupineManager = PorcupineManager.Builder()
-                    .setAccessKey(BuildConfig.PICOVOICE_ACCESS_KEY)
-                    .setKeyword(Porcupine.BuiltInKeyword.JARVIS)
-                    .setSensitivity(0.55f)
-                    .build(this) {
-                        onWakeWordDetected()
-                    }
+        scope.launch {
+            try {
+                val localModel = with(Dispatchers.IO) { loadModel() }
+                model = localModel
+                updateNotification("Offline model ready — say “Jarvis”")
+                startRecognition(command = false)
+            } catch (error: Exception) {
+                updateNotification("Model setup failed: ${error.message ?: "unknown error"}")
+                Toast.makeText(applicationContext, "Offline voice setup failed. Check internet once to download the speech model.", Toast.LENGTH_LONG).show()
+                stopSelf()
             }
-            porcupineManager?.start()
-            updateNotification("Listening locally for “Jarvis”")
-        } catch (error: Exception) {
-            updateNotification("Wake-word startup failed: ${error.message ?: "unknown error"}")
-            stopSelf()
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
-    private fun onWakeWordDetected() {
-        if (commandInProgress) return
-        commandInProgress = true
-        scope.launch {
-            runCatching { porcupineManager?.stop() }
-            voiceManager.setVoiceEnabled(true)
-            voiceManager.speak("Yes?")
-            updateNotification("Jarvis heard you — listening for a command")
-            voiceManager.startListening()
-            stateJob?.cancel()
-            stateJob = launch {
-                voiceManager.state.collect { state ->
-                    if (state is VoiceManager.VoiceState.Result && state.text.isNotBlank()) {
-                        stateJob?.cancel()
-                        updateNotification("Executing: ${state.text.take(80)}")
-                        agentCore.executeTask(state.text)
-                        scope.launch {
-                            while (agentCore.state.value is AgentState.Running) delay(300)
-                            commandInProgress = false
-                            if (porcupineManager != null) {
-                                runCatching { porcupineManager?.start() }
-                                updateNotification("Listening locally for “Jarvis”")
-                            }
+    private suspend fun loadModel(): Model {
+        val modelsDir = File(filesDir, "vosk-models")
+        val modelDir = File(modelsDir, MODEL_DIR)
+        if (!File(modelDir, "am/final.mdl").isFile) {
+            updateNotification("Downloading offline English model (about 40 MB)…")
+            modelsDir.mkdirs()
+            val archive = File(filesDir, "vosk-model.zip")
+            with(Dispatchers.IO) {
+                URL(MODEL_URL).openConnection().apply {
+                    connectTimeout = 20_000
+                    readTimeout = 60_000
+                }.getInputStream().use { input ->
+                    FileOutputStream(archive).use { output -> input.copyTo(output) }
+                }
+                if (modelDir.exists()) modelDir.deleteRecursively()
+                ZipInputStream(BufferedInputStream(archive.inputStream())).use { zip ->
+                    var entry = zip.nextEntry
+                    while (entry != null) {
+                        val destination = File(modelsDir, entry.name)
+                        val root = modelsDir.canonicalFile
+                        if (destination.canonicalFile != root && !destination.canonicalPath.startsWith(root.canonicalPath + File.separator)) {
+                            throw IllegalStateException("Invalid model archive path")
                         }
-                    } else if (state is VoiceManager.VoiceState.Error) {
-                        stateJob?.cancel()
-                        commandInProgress = false
-                        runCatching { porcupineManager?.start() }
-                        updateNotification("Listening locally for “Jarvis”")
+                        if (entry.isDirectory) destination.mkdirs() else {
+                            destination.parentFile?.mkdirs()
+                            FileOutputStream(destination).use { output -> zip.copyTo(output) }
+                        }
+                        zip.closeEntry()
+                        entry = zip.nextEntry
                     }
                 }
+                archive.delete()
             }
         }
+        if (!File(modelDir, "am/final.mdl").isFile) {
+            throw IllegalStateException("Downloaded speech model is incomplete")
+        }
+        val uuid = File(modelDir, "uuid")
+        if (!uuid.exists()) uuid.writeText("openjarvis-vosk-en-us-015")
+        return Model(modelDir.absolutePath)
+    }
+
+    private fun startRecognition(command: Boolean) {
+        if (busy || model == null) return
+        commandMode = command
+        closeRecognition()
+        try {
+            recognizer = Recognizer(model, 16_000.0f)
+            speechService = SpeechService(recognizer, 16_000.0f)
+            speechService?.startListening(object : RecognitionListener {
+                override fun onPartialResult(hypothesis: String?) = Unit
+
+                override fun onResult(hypothesis: String?) {
+                    val text = extractText(hypothesis)
+                    if (commandMode) {
+                        if (text.isNotBlank()) handleCommand(text)
+                    } else {
+                        val match = Regex("^\\s*jarvis\\b[, ]*(.*)$", RegexOption.IGNORE_CASE).find(text)
+                        if (match != null) {
+                            val embeddedCommand = match.groupValues.getOrNull(1).orEmpty().trim()
+                            if (embeddedCommand.isNotBlank()) handleCommand(embeddedCommand)
+                            else beginCommandCapture()
+                        }
+                    }
+                }
+
+                override fun onFinalResult(hypothesis: String?) {
+                    if (commandMode) {
+                        val text = extractText(hypothesis)
+                        if (text.isNotBlank()) handleCommand(text)
+                    }
+                }
+
+                override fun onError(exception: Exception?) {
+                    updateNotification("Voice recognition error — restarting")
+                    scope.launch { delay(700); if (!busy) startRecognition(command = false) }
+                }
+
+                override fun onTimeout() {
+                    if (commandMode && !busy) {
+                        updateNotification("No command heard — say “Jarvis” again")
+                        startRecognition(command = false)
+                    }
+                }
+            }, if (command) COMMAND_TIMEOUT_MS else 0)
+        } catch (error: Exception) {
+            updateNotification("Microphone startup failed: ${error.message ?: "unknown error"}")
+            scope.launch { delay(1500); if (!busy) startRecognition(command = false) }
+        }
+    }
+
+    private fun beginCommandCapture() {
+        if (busy) return
+        updateNotification("Jarvis heard you — listening for your command")
+        voiceManager.setVoiceEnabled(true)
+        voiceManager.speak("Yes?")
+        scope.launch {
+            closeRecognition()
+            delay(900)
+            startRecognition(command = true)
+        }
+    }
+
+    private fun handleCommand(text: String) {
+        if (busy) return
+        busy = true
+        updateNotification("Executing: ${text.take(70)}")
+        closeRecognition()
+        scope.launch {
+            try {
+                agentCore.executeTask(text)
+                while (agentCore.state.value is AgentState.Running) delay(300)
+            } finally {
+                busy = false
+                updateNotification("Ready — say “Jarvis”")
+                startRecognition(command = false)
+            }
+        }
+    }
+
+    private fun extractText(json: String?): String = try {
+        JSONObject(json ?: "{}").optString("text").trim()
+    } catch (_: Exception) {
+        ""
+    }
+
+    private fun closeRecognition() {
+        runCatching { speechService?.stop() }
+        runCatching { speechService?.shutdown() }
+        speechService = null
+        runCatching { recognizer?.close() }
+        recognizer = null
     }
 
     private fun createChannel() {
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "Jarvis wake word", NotificationManager.IMPORTANCE_LOW)
         )
     }
@@ -121,21 +221,19 @@ class WakeWordService : Service() {
     private fun buildNotification(message: String): Notification =
         NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Jarvis wake word")
+            .setContentTitle("Jarvis offline voice")
             .setContentText(message)
             .setOngoing(true)
             .build()
 
     private fun updateNotification(message: String) {
-        getSystemService(NotificationManager::class.java)
-            .notify(NOTIFICATION_ID, buildNotification(message))
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(message))
     }
 
     override fun onDestroy() {
-        stateJob?.cancel()
-        runCatching { porcupineManager?.stop() }
-        porcupineManager?.delete()
-        porcupineManager = null
+        closeRecognition()
+        runCatching { model?.close() }
+        model = null
         voiceManager.release()
         scope.cancel()
         super.onDestroy()
@@ -146,5 +244,8 @@ class WakeWordService : Service() {
     companion object {
         private const val CHANNEL_ID = "jarvis_wake_word_channel"
         private const val NOTIFICATION_ID = 42
+        private const val COMMAND_TIMEOUT_MS = 12_000
+        private const val MODEL_DIR = "vosk-model-small-en-us-0.15"
+        private const val MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip"
     }
 }
