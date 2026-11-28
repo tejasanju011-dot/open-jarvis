@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.openjarvis.diagnostics.DiagnosticLogger
 import com.openjarvis.agent.AgentCore
 import com.openjarvis.agent.AgentState
 import com.openjarvis.ui.theme.VoidColor
@@ -50,6 +51,7 @@ fun CommandScreen(
     val voiceManager = remember(context) { VoiceManager(context.applicationContext) }
     val voiceState by voiceManager.state.collectAsState()
     var voiceMessage by remember { mutableStateOf("") }
+    var supportBundle by remember { mutableStateOf<String?>(null) }
     var wakeWordEnabled by remember { mutableStateOf(false) }
     val wakeWordPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -241,6 +243,20 @@ fun CommandScreen(
             Text(if (isRunning) "Working…" else "Send command")
         }
 
+        Spacer(Modifier.height(20.dp))
+        Divider(color = VoidColor.Void800)
+        Spacer(Modifier.height(14.dp))
+        Text("DIAGNOSTIC CONNECTION", color = VoidColor.Violet, fontWeight = FontWeight.Bold)
+        Text(
+            "Prepare a privacy-filtered Jarvis log bundle, review it, then share it with ChatGPT. I can analyze the real runtime logs and diagnosis report from that bundle.",
+            color = VoidColor.TextSecondary
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = { supportBundle = DiagnosticLogger.buildSupportBundle(context) },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Prepare diagnostic bundle") }
+        Spacer(Modifier.height(8.dp))
         Spacer(Modifier.height(28.dp))
         Divider(color = VoidColor.Void800)
         Spacer(Modifier.height(16.dp))
@@ -343,5 +359,43 @@ fun CommandScreen(
                 }
             }
         }
+    }
+
+    supportBundle?.let { bundle ->
+        AlertDialog(
+            onDismissRequest = { supportBundle = null },
+            title = { Text("Review Jarvis diagnostics") },
+            text = {
+                Column(Modifier.heightIn(max = 420.dp)) {
+                    Text(
+                        "This bundle excludes visible screen dumps and masks common credentials, emails, and phone numbers. Review it before sharing.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    androidx.compose.foundation.text.BasicTextField(
+                        value = bundle.take(7000),
+                        onValueChange = {},
+                        readOnly = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "OpenJarvis diagnostic bundle")
+                        putExtra(Intent.EXTRA_TEXT, bundle)
+                    }
+                    context.startActivity(Intent.createChooser(sendIntent, "Share diagnostics with…"))
+                    supportBundle = null
+                }) { Text("Share bundle") }
+            },
+            dismissButton = {
+                TextButton(onClick = { supportBundle = null }) { Text("Cancel") }
+            }
+        )
     }
 }
