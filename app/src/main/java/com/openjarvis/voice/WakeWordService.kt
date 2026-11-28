@@ -1,7 +1,6 @@
 package com.openjarvis.voice
 
 import ai.picovoice.porcupine.Porcupine
-import ai.picovoice.porcupine.PorcupineException
 import ai.picovoice.porcupine.PorcupineManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -90,10 +89,10 @@ class WakeWordService : Service() {
             stateJob = launch {
                 voiceManager.state.collect { state ->
                     if (state is VoiceManager.VoiceState.Result && state.text.isNotBlank()) {
-                        cancel()
+                        stateJob?.cancel()
                         updateNotification("Executing: ${state.text.take(80)}")
                         agentCore.executeTask(state.text)
-                        launch {
+                        scope.launch {
                             while (agentCore.state.value is AgentState.Running) delay(300)
                             commandInProgress = false
                             if (porcupineManager != null) {
@@ -102,7 +101,7 @@ class WakeWordService : Service() {
                             }
                         }
                     } else if (state is VoiceManager.VoiceState.Error) {
-                        cancel()
+                        stateJob?.cancel()
                         commandInProgress = false
                         runCatching { porcupineManager?.start() }
                         updateNotification("Listening locally for “Jarvis”")
