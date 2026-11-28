@@ -251,7 +251,7 @@ class WakeWordService : Service() {
         private const val CHANNEL_ID = "jarvis_wake_word_channel"
         private const val NOTIFICATION_ID = 42
         private const val COMMAND_TIMEOUT_MS = 12_000
-        private const val MODEL_DIR = "vosk-model-small-en-us-0.15"
-        private const val MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip"
+        private const val MODEL_DIR = "vosk-model-small-en-in-0.4"
+        private const val MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-en-in-0.4.zip"
     }
 }
