@@ -493,6 +493,8 @@ ${sourceCode.take(120000)}
                         return
                     }
 
+                    // Capture a bounded before-state so the result can be checked after dispatch.
+                    val screenBeforeTap = getScreenReader()?.extractAllText().orEmpty()
                     // Self-healing retry: transient Android window/layout updates can
                     // make the first accessibility lookup miss. Retry once after refresh.
                     var tapped = service.tapByText(targetText)
@@ -529,6 +531,17 @@ ${sourceCode.take(120000)}
                     }
                     // Allow the destination screen or search field to finish opening.
                     delay(900)
+                    val screenAfterTap = getScreenReader()?.extractAllText().orEmpty()
+                    if (screenBeforeTap.isNotBlank() && screenAfterTap.isNotBlank() &&
+                        screenBeforeTap == screenAfterTap
+                    ) {
+                        DiagnosticLogger.warn(
+                            context,
+                            "Tap dispatch was accepted but no visible screen-text change was detected for target='$targetText'"
+                        )
+                    } else {
+                        DiagnosticLogger.info(context, "Tap produced a visible screen-state change")
+                    }
                 }
 
                 Action.TYPE -> {
