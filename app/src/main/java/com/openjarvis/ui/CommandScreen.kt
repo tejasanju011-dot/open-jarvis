@@ -63,8 +63,18 @@ fun CommandScreen(
     LaunchedEffect(voiceState) {
         when (val state = voiceState) {
             is VoiceManager.VoiceState.Result -> {
-                command = state.text
-                voiceMessage = "Recognized. Review the text, then tap Send command."
+                val recognizedCommand = state.text.trim()
+                if (recognizedCommand.isNotBlank() && !isRunning) {
+                    lastCommand = recognizedCommand
+                    command = ""
+                    voiceMessage = "Command recognized. Jarvis is executing…"
+                    agentCore.executeTask(recognizedCommand)
+                } else if (recognizedCommand.isNotBlank()) {
+                    command = recognizedCommand
+                    voiceMessage = "Command recognized. Jarvis is busy; review and send it when ready."
+                } else {
+                    voiceMessage = "No command was recognized. Please try again."
+                }
             }
             is VoiceManager.VoiceState.Error -> voiceMessage = state.message
             VoiceManager.VoiceState.Recording -> voiceMessage = "Listening…"
