@@ -54,6 +54,7 @@ fun CommandScreen(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
+            context.getSharedPreferences("wake_word_settings", 0).edit().putBoolean("enabled", true).apply()
             ContextCompat.startForegroundService(context, Intent(context, WakeWordService::class.java))
             wakeWordEnabled = true
             voiceMessage = "Offline Jarvis wake-word listener starting…"
@@ -218,6 +219,7 @@ fun CommandScreen(
             },
             modifier = Modifier.fillMaxWidth()
         ) { Text(if (wakeWordEnabled) "Disable offline ‘Jarvis’ wake word" else "Enable offline ‘Jarvis’ wake word") }
+        Text("Wake-word detection runs on-device. The follow-up spoken command currently uses Android speech recognition, which may require an offline speech pack or network depending on your phone.", color = VoidColor.TextDisabled, style = MaterialTheme.typography.bodySmall)
         if (voiceMessage.isNotBlank()) {
             Text(voiceMessage, color = VoidColor.TextSecondary, style = MaterialTheme.typography.bodySmall)
         }
