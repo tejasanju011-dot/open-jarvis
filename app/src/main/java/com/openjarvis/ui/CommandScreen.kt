@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.openjarvis.agent.AgentCore
 import com.openjarvis.agent.AgentState
 import com.openjarvis.ui.theme.VoidColor
+import kotlinx.coroutines.launch
 
 @Composable
 fun CommandScreen(
@@ -31,6 +32,7 @@ fun CommandScreen(
     val selfCodeStatus by agentCore.selfCodeStatus.collectAsState()
     val agentState by agentCore.state.collectAsState()
     val isRunning = agentState is AgentState.Running
+    val scope = rememberCoroutineScope()
 
     Column(
         modifier = Modifier
@@ -138,6 +140,23 @@ fun CommandScreen(
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Source file path") },
             singleLine = true
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = {
+                scope.launch {
+                    agentCore.importGitHubSource(sourcePath.trim()).onSuccess { imported ->
+                        sourceCode = imported
+                    }
+                }
+            },
+            enabled = sourcePath.isNotBlank() && !selfCodeStatus.contains("Fetching"),
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Fetch source from GitHub (read-only)") }
+        Text(
+            "Imports allowlisted source files from the public jarvis-repair branch. This does not grant GitHub write access.",
+            color = VoidColor.TextDisabled,
+            style = MaterialTheme.typography.bodySmall
         )
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
