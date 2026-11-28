@@ -207,19 +207,19 @@ fun CommandScreen(
                     context.stopService(Intent(context, WakeWordService::class.java))
                     context.getSharedPreferences("wake_word_settings", 0).edit().putBoolean("enabled", false).apply()
                     wakeWordEnabled = false
-                    voiceMessage = "Offline wake-word detection stopped."
+                    voiceMessage = "Offline Jarvis voice stopped."
                 } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                     context.getSharedPreferences("wake_word_settings", 0).edit().putBoolean("enabled", true).apply()
                     ContextCompat.startForegroundService(context, Intent(context, WakeWordService::class.java))
                     wakeWordEnabled = true
-                    voiceMessage = "Starting offline Jarvis wake-word detection…"
+                    voiceMessage = "Starting offline Jarvis voice…"
                 } else {
                     wakeWordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 }
             },
             modifier = Modifier.fillMaxWidth()
-        ) { Text(if (wakeWordEnabled) "Disable offline ‘Jarvis’ wake word" else "Enable offline ‘Jarvis’ wake word") }
-        Text("Wake-word detection runs on-device. The follow-up spoken command currently uses Android speech recognition, which may require an offline speech pack or network depending on your phone.", color = VoidColor.TextDisabled, style = MaterialTheme.typography.bodySmall)
+        ) { Text(if (wakeWordEnabled) "Disable offline ‘Jarvis’ voice" else "Enable offline ‘Jarvis’ wake word") }
+        Text("The first activation downloads a free English speech model (about 40 MB). After that, both “Jarvis” detection and spoken commands run locally without internet.", color = VoidColor.TextDisabled, style = MaterialTheme.typography.bodySmall)
         if (voiceMessage.isNotBlank()) {
             Text(voiceMessage, color = VoidColor.TextSecondary, style = MaterialTheme.typography.bodySmall)
         }
