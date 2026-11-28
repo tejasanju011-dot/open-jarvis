@@ -342,9 +342,13 @@ ${sourceCode.take(120000)}
                 onSuccess = { raw ->
                     val proposed = raw.trim().removePrefix("```kotlin").removePrefix("```java").removePrefix("```").removeSuffix("```").trim()
                     try {
+                        val sourceCheck = SourceProposalValidator.validate(sourceCode, proposed, relativePath)
+                        require(sourceCheck.accepted) {
+                            "Safety review rejected proposal: ${sourceCheck.issues.joinToString(" ")}"
+                        }
                         val proposal = selfCodeWorkspace.createProposal(relativePath, proposed)
                         _selfCodeProposal.value = proposal
-                        _selfCodeStatus.value = "Proposal ready (${proposal.sha256.take(12)}). Review before exporting."
+                        _selfCodeStatus.value = "Safety checks passed. Proposal ready (${proposal.sha256.take(12)}). Compiler/build verification is still required."
                         DiagnosticLogger.info(context, "Self-code proposal created id=${proposal.id} path=${proposal.relativePath}")
                     } catch (e: Exception) {
                         _selfCodeStatus.value = "Proposal rejected: ${e.message ?: "unsafe path or invalid content"}"
