@@ -19,6 +19,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
@@ -65,7 +66,7 @@ class WakeWordService : Service() {
         }
         scope.launch {
             try {
-                val localModel = with(Dispatchers.IO) { loadModel() }
+                val localModel = loadModel()
                 model = localModel
                 updateNotification("Offline model ready — say “Jarvis”")
                 startRecognition(command = false)
@@ -85,7 +86,7 @@ class WakeWordService : Service() {
             updateNotification("Downloading offline English model (about 40 MB)…")
             modelsDir.mkdirs()
             val archive = File(filesDir, "vosk-model.zip")
-            with(Dispatchers.IO) {
+            withContext(Dispatchers.IO) {
                 URL(MODEL_URL).openConnection().apply {
                     connectTimeout = 20_000
                     readTimeout = 60_000
@@ -121,13 +122,16 @@ class WakeWordService : Service() {
     }
 
     private fun startRecognition(command: Boolean) {
-        if (busy || model == null) return
+        if (busy) return
+        val activeModel = model ?: return
         commandMode = command
         closeRecognition()
         try {
-            recognizer = Recognizer(model, 16_000.0f)
-            speechService = SpeechService(recognizer, 16_000.0f)
-            speechService?.startListening(object : RecognitionListener {
+            val activeRecognizer = Recognizer(activeModel, 16_000.0f)
+            recognizer = activeRecognizer
+            val activeSpeechService = SpeechService(activeRecognizer, 16_000.0f)
+            speechService = activeSpeechService
+            val listener = object : RecognitionListener {
                 override fun onPartialResult(hypothesis: String?) = Unit
 
                 override fun onResult(hypothesis: String?) {
@@ -162,7 +166,9 @@ class WakeWordService : Service() {
                         startRecognition(command = false)
                     }
                 }
-            }, if (command) COMMAND_TIMEOUT_MS else 0)
+            }
+            if (command) activeSpeechService.startListening(listener, COMMAND_TIMEOUT_MS)
+            else activeSpeechService.startListening(listener)
         } catch (error: Exception) {
             updateNotification("Microphone startup failed: ${error.message ?: "unknown error"}")
             scope.launch { delay(1500); if (!busy) startRecognition(command = false) }
