@@ -53,7 +53,7 @@ class GitHubSourceReader {
     }
 
     private fun validatePath(value: String): String {
-        val path = value.trim().replace('\\\\', '/')
+        val path = value.trim().replace('\\', '/')
         require(path.isNotBlank() && path.length <= 240) { "Enter a valid repository file path" }
         require(!path.startsWith("/") && !path.contains(":")) { "Absolute paths are not allowed" }
         val parts = path.split("/")
