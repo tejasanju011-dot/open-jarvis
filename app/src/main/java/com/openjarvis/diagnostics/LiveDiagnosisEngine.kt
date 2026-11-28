@@ -94,6 +94,7 @@ ${source.take(MAX_SOURCE_CHARS)}
         )
         persist(report, safeComponent, safeStage, safeType, safeMessage)
         DiagnosticLogger.warn(context, "Live diagnosis completed for $safeComponent at $safeStage; $sourceStatus")
+        DiagnosticLogger.info(context, "LIVE_DIAGNOSIS_REPORT component=$safeComponent stage=$safeStage source=$sourcePath result=${report.summary.take(5000)}")
         report
     }
 
