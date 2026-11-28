@@ -55,7 +55,13 @@ class MainActivity : ComponentActivity() {
                 
                 val accessibilityEnabled = isAccessibilityServiceEnabled()
                 val overlayEnabled = Settings.canDrawOverlays(this)
-                
+
+                LaunchedEffect(accessibilityEnabled, overlayEnabled) {
+                    if (accessibilityEnabled && overlayEnabled) {
+                        OverlayService.start(this@MainActivity)
+                    }
+                }
+
                 val agentState by agentCore.state.collectAsState()
                 
                 if (!accessibilityEnabled || !overlayEnabled) {
