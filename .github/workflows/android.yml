@@ -71,6 +71,8 @@ jobs:
       # Trigger CI for the latest accessibility search-input changes.
       # Verify the current Revyl API key through the upload step on each build.
       - name: Build debug APK
+        env:
+          PICOVOICE_ACCESS_KEY: ${{ secrets.PICOVOICE_ACCESS_KEY }}
         run: ./gradlew --no-daemon assembleDebug
 
       - name: Install Revyl CLI
