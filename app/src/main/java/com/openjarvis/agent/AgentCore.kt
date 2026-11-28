@@ -35,6 +35,7 @@ class AgentCore(private val context: Context) {
     private val appAnalyzer = AppAnalyzer(context)
     private val aiAppInteractor = AIAppInteractor(context)
     private val selfCodeWorkspace = SelfCodeWorkspace(context)
+    private val gitHubSourceReader = GitHubSourceReader()
 
     private val _selfCodeProposal = MutableStateFlow<SelfCodeWorkspace.Proposal?>(null)
     val selfCodeProposal: StateFlow<SelfCodeWorkspace.Proposal?> = _selfCodeProposal
@@ -293,6 +294,23 @@ RULES:
                 }
             }
         }
+    }
+
+    /** Import one allowlisted source file from this public repository (read-only). */
+    suspend fun importGitHubSource(relativePath: String): Result<String> {
+        _selfCodeStatus.value = "Fetching source from GitHub..."
+        val result = gitHubSourceReader.fetchSource(relativePath)
+        result.fold(
+            onSuccess = {
+                _selfCodeStatus.value = "Source imported from jarvis-repair. Review the issue before generating a proposal."
+                DiagnosticLogger.info(context, "Read-only GitHub source imported path=$relativePath")
+            },
+            onFailure = {
+                _selfCodeStatus.value = "GitHub import failed: ${it.message ?: "request failed"}"
+                DiagnosticLogger.warn(context, "GitHub source import failed: ${it.message}")
+            }
+        )
+        return result
     }
 
     /** Generate a replacement source proposal; never execute or auto-apply it. */
