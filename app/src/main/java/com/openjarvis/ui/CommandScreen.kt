@@ -1,5 +1,16 @@
 package com.openjarvis.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material3.Icon
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import com.openjarvis.voice.VoiceManager
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -33,6 +44,38 @@ fun CommandScreen(
     val agentState by agentCore.state.collectAsState()
     val isRunning = agentState is AgentState.Running
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val voiceManager = remember(context) { VoiceManager(context.applicationContext) }
+    val voiceState by voiceManager.state.collectAsState()
+    var voiceMessage by remember { mutableStateOf("") }
+    val microphonePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            voiceManager.setVoiceEnabled(true)
+            voiceManager.startListening()
+            voiceMessage = "Listening…"
+        } else {
+            voiceMessage = "Microphone permission was denied."
+        }
+    }
+
+    LaunchedEffect(voiceState) {
+        when (val state = voiceState) {
+            is VoiceManager.VoiceState.Result -> {
+                command = state.text
+                voiceMessage = "Recognized. Review the text, then tap Send command."
+            }
+            is VoiceManager.VoiceState.Error -> voiceMessage = state.message
+            VoiceManager.VoiceState.Recording -> voiceMessage = "Listening…"
+            VoiceManager.VoiceState.Transcribing -> voiceMessage = "Transcribing…"
+            VoiceManager.VoiceState.Idle -> Unit
+        }
+    }
+
+    DisposableEffect(voiceManager) {
+        onDispose { voiceManager.release() }
+    }
 
     Column(
         modifier = Modifier
@@ -110,12 +153,36 @@ fun CommandScreen(
             maxLines = 4
         )
         Spacer(Modifier.height(10.dp))
+        OutlinedButton(
+            onClick = {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    voiceManager.setVoiceEnabled(true)
+                    voiceManager.startListening()
+                    voiceMessage = "Listening…"
+                } else {
+                    microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            },
+            enabled = !isRunning && voiceState !is VoiceManager.VoiceState.Recording,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Default.Mic, contentDescription = "Speak command")
+            Spacer(Modifier.width(8.dp))
+            Text(if (voiceState is VoiceManager.VoiceState.Recording) "Listening…" else "Speak command")
+        }
+        if (voiceMessage.isNotBlank()) {
+            Text(voiceMessage, color = VoidColor.TextSecondary, style = MaterialTheme.typography.bodySmall)
+        }
+        Spacer(Modifier.height(8.dp))
         Button(
             onClick = {
                 val text = command.trim()
                 if (text.isNotEmpty()) {
                     lastCommand = text
                     command = ""
+                    voiceMessage = ""
                     agentCore.executeTask(text)
                 }
             },
