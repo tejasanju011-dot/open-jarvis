@@ -564,6 +564,14 @@ ${sourceCode.take(120000)}
                         )
                         return
                     }
+                    delay(350)
+                    if (service.verifyTypedText(textToType)) {
+                        DiagnosticLogger.info(context, "Type action verified by editable-field text state")
+                    } else {
+                        // Secure/password fields and some apps hide editable values from
+                        // accessibility. Record uncertainty without exposing the typed value.
+                        DiagnosticLogger.warn(context, "Type action was accepted but its resulting field value could not be independently verified")
+                    }
                 }
 
                 Action.PRESS_BACK -> {
