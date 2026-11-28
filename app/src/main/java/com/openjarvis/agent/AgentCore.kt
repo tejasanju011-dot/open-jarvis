@@ -484,14 +484,26 @@ ${sourceCode.take(120000)}
                     }
                     if (!tapped) {
                         val visibleText = getScreenReader()?.extractAllText().orEmpty()
-                        DiagnosticLogger.error(
+                        DiagnosticLogger.warn(
                             context,
-                            "Self-healing failed for tap target='$targetText'; visibleText=${visibleText.take(1200)}"
+                            "Self-healing: requesting one safe re-plan for tap target='$targetText'"
                         )
-                        _state.value = AgentState.Error(
-                            "I couldn't tap '$targetText'. I recorded the visible screen text for diagnosis."
-                        )
-                        return
+                        val replacement = replanFailedTap(command, targetText, visibleText)
+                        if (!replacement.isNullOrBlank() && !replacement.equals(targetText, ignoreCase = true)) {
+                            DiagnosticLogger.info(context, "Self-healing: trying validated alternative tap target")
+                            delay(500)
+                            tapped = service.tapByText(replacement)
+                        }
+                        if (!tapped) {
+                            DiagnosticLogger.error(
+                                context,
+                                "Self-healing failed for tap target='$targetText'; visibleText=${visibleText.take(1200)}"
+                            )
+                            _state.value = AgentState.Error(
+                                "I couldn't tap '$targetText'. I recorded the screen and attempted one safe recovery."
+                            )
+                            return
+                        }
                     }
                     // Allow the destination screen or search field to finish opening.
                     delay(900)
@@ -631,6 +643,44 @@ ${sourceCode.take(120000)}
 
             delay(500)
         }
+    }
+
+    /**
+     * Ask the configured provider for one alternative visible label only.
+     * The response is validated and never allowed to introduce another action.
+     */
+    private suspend fun replanFailedTap(
+        command: String,
+        failedTarget: String,
+        visibleScreen: String
+    ): String? {
+        if (visibleScreen.isBlank()) return null
+        val system = """
+You are a constrained Android UI recovery helper.
+Return ONLY a JSON array containing exactly one tap action:
+[{"action":"tap","text":"EXACT visible label"}]
+Use only a short label that appears verbatim in CURRENT SCREEN.
+Do not suggest coordinates, typing, navigation, settings changes, app launches, or any other action.
+If no safe visible alternative exists, return [].
+""".trimIndent()
+        val user = """
+ORIGINAL TASK: ${command.take(1000)}
+FAILED TAP LABEL: ${failedTarget.take(160)}
+CURRENT SCREEN:
+${visibleScreen.take(2500)}
+""".trimIndent()
+        return runCatching {
+            val raw = universalAdapter.complete(system, user).getOrThrow()
+            val validation = LLMResponseValidator.validate(raw)
+            if (!validation.isValid || validation.actions.size != 1) return@runCatching null
+            val candidate = validation.actions.single()
+            val label = candidate.text?.trim().orEmpty()
+            if (candidate.action != Action.TAP || label.isBlank() || label.length > 100) return@runCatching null
+            if (!visibleScreen.contains(label, ignoreCase = true)) return@runCatching null
+            label
+        }.onFailure {
+            DiagnosticLogger.warn(context, "Safe tap re-plan failed: ${it.message}")
+        }.getOrNull()
     }
 
     private fun normalizeAppNavigationCommand(command: String): String {
