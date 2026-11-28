@@ -9,16 +9,16 @@ object SourceProposalValidator {
     data class Result(val accepted: Boolean, val issues: List<String>)
 
     private val forbiddenPatterns = listOf(
-        Regex("""\\bRuntime\\s*\\.\\s*getRuntime\\s*\\("""),
-        Regex("""\\bProcessBuilder\\s*\\("""),
-        Regex("""\\bDexClassLoader\\b"""),
-        Regex("""\\bPathClassLoader\\b"""),
-        Regex("""\\bInMemoryDexClassLoader\\b"""),
-        Regex("""\\bSystem\\s*\\.\\s*load(?:Library)?\\s*\\("""),
-        Regex("""\\bClass\\s*\\.\\s*forName\\s*\\("""),
-        Regex("""\\bgetDeclared(?:Method|Field|Constructor)\\s*\\("""),
-        Regex("""\\bAccessibilityService\\b"""),
-        Regex("""\\bREQUEST_INSTALL_PACKAGES\\b""")
+        Regex("""\bRuntime\s*\.\s*getRuntime\s*\("""),
+        Regex("""\bProcessBuilder\s*\("""),
+        Regex("""\bDexClassLoader\b"""),
+        Regex("""\bPathClassLoader\b"""),
+        Regex("""\bInMemoryDexClassLoader\b"""),
+        Regex("""\bSystem\s*\.\s*load(?:Library)?\s*\("""),
+        Regex("""\bClass\s*\.\s*forName\s*\("""),
+        Regex("""\bgetDeclared(?:Method|Field|Constructor)\s*\("""),
+        Regex("""\bAccessibilityService\b"""),
+        Regex("""\bREQUEST_INSTALL_PACKAGES\b""")
     )
 
     fun validate(original: String, proposed: String, relativePath: String): Result {
@@ -48,6 +48,6 @@ object SourceProposalValidator {
         return Result(issues.isEmpty(), issues)
     }
 
-    private val PACKAGE = Regex("""(?m)^\\s*package\\s+([A-Za-z0-9_.]+)""")
-    private val DECLARATION = Regex("""\\b(?:class|object|interface|enum\\s+class|data\\s+class)\\s+[A-Za-z_][A-Za-z0-9_]*""")
+    private val PACKAGE = Regex("""(?m)^\s*package\s+([A-Za-z0-9_.]+)""")
+    private val DECLARATION = Regex("""\b(?:class|object|interface|enum\s+class|data\s+class)\s+[A-Za-z_][A-Za-z0-9_]*""")
 }
