@@ -596,8 +596,25 @@ ${sourceCode.take(120000)}
                             context,
                             "Self-healing failed to type; visibleText=${visibleText.take(1200)}"
                         )
+                        val diagnosis = runCatching {
+                            liveDiagnosisEngine.diagnoseFailure(
+                                component = "AccessibilityAction",
+                                stage = "typing text into the active app",
+                                errorType = "AccessibilityTextEntryFailure",
+                                errorMessage = "Android AccessibilityService could not find or update an editable field after two attempts. The command was: ${command.take(240)}. Visible screen text was captured locally for troubleshooting.",
+                                sourcePath = "app/src/main/java/com/openjarvis/accessibility/JarvisAccessibilityService.kt"
+                            )
+                        }.onFailure { diagnosisError ->
+                            DiagnosticLogger.error(
+                                context,
+                                "Live diagnosis failed after text-entry failure: ${diagnosisError.message}"
+                            )
+                        }.getOrNull()
+
+                        val diagnosisSummary = diagnosis?.summary?.take(1200)
+                            ?: "Automatic diagnosis could not complete. Check the diagnostic log."
                         _state.value = AgentState.Error(
-                            "I couldn't enter the text. I recorded the visible screen text for diagnosis."
+                            "I couldn't enter the text. I captured the screen and ran a live diagnosis.\n\nDiagnosis: $diagnosisSummary"
                         )
                         return
                     }
