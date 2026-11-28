@@ -15,6 +15,7 @@ import com.openjarvis.intelligence.TaskRouter
 import com.openjarvis.intelligence.TaskWorkingMemory
 import com.openjarvis.llm.UniversalAdapter
 import com.openjarvis.builder.SelfCodeWorkspace
+import com.openjarvis.builder.SourceProposalValidator
 import com.openjarvis.diagnostics.DiagnosticLogger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
