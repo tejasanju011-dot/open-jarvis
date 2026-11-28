@@ -17,6 +17,7 @@ import com.openjarvis.llm.UniversalAdapter
 import com.openjarvis.builder.SelfCodeWorkspace
 import com.openjarvis.builder.SourceProposalValidator
 import com.openjarvis.diagnostics.DiagnosticLogger
+import com.openjarvis.diagnostics.LiveDiagnosisEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -37,6 +38,7 @@ class AgentCore(private val context: Context) {
     private val aiAppInteractor = AIAppInteractor(context)
     private val selfCodeWorkspace = SelfCodeWorkspace(context)
     private val gitHubSourceReader = GitHubSourceReader()
+    private val liveDiagnosisEngine = LiveDiagnosisEngine(context, gitHubSourceReader, universalAdapter)
 
     private val _selfCodeProposal = MutableStateFlow<SelfCodeWorkspace.Proposal?>(null)
     val selfCodeProposal: StateFlow<SelfCodeWorkspace.Proposal?> = _selfCodeProposal
@@ -90,6 +92,7 @@ RULES:
             taskMutex.withLock {
                 var stage = "starting"
                 DiagnosticLogger.info(context, "Agent command execution started")
+                liveDiagnosisEngine.recordHeartbeat("AgentCore")
                 try {
                     stage = "sanitizing command"
                     val sanitized = PromptSanitizer.sanitize(cleanCommand)
@@ -265,6 +268,16 @@ RULES:
                                     error.message ?: "Request failed (${error.javaClass.simpleName})"
                             }
 
+                            runCatching {
+                                liveDiagnosisEngine.diagnoseFailure(
+                                    component = "AgentCore",
+                                    stage = stage,
+                                    errorType = error.javaClass.simpleName,
+                                    errorMessage = msg
+                                )
+                            }.onFailure { diagnosisError ->
+                                DiagnosticLogger.warn(context, "Live diagnosis could not complete: ${diagnosisError.message}")
+                            }
                             _state.value = AgentState.Error(msg)
 
                             graphifyRepo.logTask(
@@ -282,6 +295,16 @@ RULES:
                         "Agent failed at stage=$stage: type=${e.javaClass.simpleName}, message=${e.message ?: "<no message>"}",
                         e
                     )
+                    runCatching {
+                        liveDiagnosisEngine.diagnoseFailure(
+                            component = "AgentCore",
+                            stage = stage,
+                            errorType = e.javaClass.simpleName,
+                            errorMessage = e.message ?: "No error message"
+                        )
+                    }.onFailure { diagnosisError ->
+                        DiagnosticLogger.warn(context, "Live diagnosis could not complete: ${diagnosisError.message}")
+                    }
                     _state.value = AgentState.Error(
                         e.message ?: "Agent failed at $stage (${e.javaClass.simpleName})"
                     )
