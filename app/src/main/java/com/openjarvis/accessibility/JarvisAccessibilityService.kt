@@ -269,6 +269,28 @@ class JarvisAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** Confirms that an editable field exposes the text Jarvis just entered. */
+    fun verifyTypedText(expected: String): Boolean {
+        if (expected.isEmpty()) return false
+        val roots = obtainWindowRoots()
+        try {
+            for (root in roots) {
+                val editable = findEditableNode(root) ?: continue
+                try {
+                    val actual = editable.text?.toString().orEmpty()
+                    if (actual == expected || actual.contains(expected)) return true
+                } finally {
+                    editable.recycle()
+                }
+            }
+        } catch (error: Exception) {
+            android.util.Log.w("OpenJarvis", "Could not verify entered text", error)
+        } finally {
+            roots.forEach { it.recycle() }
+        }
+        return false
+    }
+
     private fun findEditableNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         queue.add(AccessibilityNodeInfo.obtain(root))
