@@ -2,6 +2,7 @@ package com.openjarvis.diagnostics
 
 import android.content.Context
 import android.util.Log
+import android.os.Build
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
