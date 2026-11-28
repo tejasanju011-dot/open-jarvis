@@ -39,6 +39,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openjarvis.llm.UniversalAdapter
 import com.openjarvis.diagnostics.DiagnosticLogger
+import com.openjarvis.diagnostics.RemoteBridgePreferences
+import com.openjarvis.diagnostics.RemoteDiagnosticsClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.openjarvis.ui.theme.VoidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -63,6 +67,10 @@ fun SettingsScreen(
     var speakResults by remember { mutableStateOf(true) }
     var speechRate by remember { mutableStateOf(1.05f) }
     var sttMode by remember { mutableStateOf("Push to Talk") }
+    var bridgeUrl by remember { mutableStateOf("") }
+    var bridgeToken by remember { mutableStateOf("") }
+    var bridgeStatus by remember { mutableStateOf("Not connected") }
+    var bridgeBusy by remember { mutableStateOf(false) }
     val settingsContext = LocalContext.current
 
     val exportLogsLauncher = rememberLauncherForActivityResult(
@@ -84,6 +92,10 @@ fun SettingsScreen(
 
     LaunchedEffect(Unit) {
         DiagnosticLogger.info(settingsContext, "Settings screen composed")
+        val bridge = RemoteBridgePreferences.load(settingsContext)
+        bridgeUrl = bridge.url
+        bridgeToken = bridge.token
+        bridgeStatus = if (bridge.url.isNotBlank() && bridge.token.isNotBlank()) "Configuration saved · connection not yet tested" else "Not configured"
         val saved = UniversalAdapter(settingsContext).getSavedSettings()
         selectedProvider = saved.name
         baseUrl = saved.baseUrl
@@ -181,6 +193,73 @@ fun SettingsScreen(
                 
                 Spacer(modifier = Modifier.height(32.dp))
                 
+                SectionLabel("REMOTE DIAGNOSTICS BRIDGE")
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    "Connect Jarvis to your private HTTPS relay. This first version only uploads and reads diagnostics; it cannot remotely control your phone.",
+                    color = VoidColor.TextSecondary,
+                    style = TextStyle(fontSize = 12.sp)
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                FloatingLabelTextField(
+                    value = bridgeUrl,
+                    onValueChange = { bridgeUrl = it },
+                    label = "Cloud bridge HTTPS URL",
+                    isFocused = false
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                FloatingLabelTextField(
+                    value = bridgeToken,
+                    onValueChange = { bridgeToken = it },
+                    label = "Private bridge token",
+                    isFocused = false,
+                    isPassword = true
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        RemoteBridgePreferences.save(settingsContext, bridgeUrl, bridgeToken)
+                        bridgeBusy = true
+                        bridgeStatus = "Testing secure connection…"
+                        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                            val result = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    require(bridgeUrl.startsWith("https://")) { "Enter an HTTPS URL" }
+                                    require(bridgeToken.length >= 32) { "Bridge token must be at least 32 characters" }
+                                    RemoteDiagnosticsClient(bridgeUrl, bridgeToken).testConnection().getOrThrow()
+                                }
+                            }
+                            bridgeStatus = result.fold({ "Connected · authenticated read-only bridge" }, { "Connection failed: ${it.message}" })
+                            bridgeBusy = false
+                        }
+                    },
+                    enabled = !bridgeBusy && bridgeUrl.isNotBlank() && bridgeToken.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (bridgeBusy) "Connecting…" else "Save & test connection") }
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        RemoteBridgePreferences.save(settingsContext, bridgeUrl, bridgeToken)
+                        bridgeBusy = true
+                        bridgeStatus = "Uploading approved diagnostic bundle…"
+                        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                            val result = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    RemoteDiagnosticsClient(bridgeUrl, bridgeToken)
+                                        .uploadDiagnostics(DiagnosticLogger.buildSupportBundle(settingsContext))
+                                        .getOrThrow()
+                                }
+                            }
+                            bridgeStatus = result.fold({ "Diagnostics uploaded to your private relay" }, { "Upload failed: ${it.message}" })
+                            bridgeBusy = false
+                        }
+                    },
+                    enabled = !bridgeBusy && bridgeUrl.startsWith("https://") && bridgeToken.length >= 32,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Upload diagnostic snapshot") }
+                Text(bridgeStatus, color = VoidColor.TextSecondary, style = TextStyle(fontSize = 12.sp))
+                Spacer(modifier = Modifier.height(28.dp))
+
                 SectionLabel("VOICE")
                 
                 Spacer(modifier = Modifier.height(12.dp))
