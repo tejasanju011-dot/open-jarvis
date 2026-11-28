@@ -219,7 +219,7 @@ fun CommandScreen(
             },
             modifier = Modifier.fillMaxWidth()
         ) { Text(if (wakeWordEnabled) "Disable offline ‘Jarvis’ voice" else "Enable offline ‘Jarvis’ wake word") }
-        Text("The first activation downloads a free English speech model (about 40 MB). After that, both “Jarvis” detection and spoken commands run locally without internet.", color = VoidColor.TextDisabled, style = MaterialTheme.typography.bodySmall)
+        Text("The first activation downloads a free English speech model (about 36 MB). After that, both “Jarvis” detection and spoken commands run locally without internet.", color = VoidColor.TextDisabled, style = MaterialTheme.typography.bodySmall)
         if (voiceMessage.isNotBlank()) {
             Text(voiceMessage, color = VoidColor.TextSecondary, style = MaterialTheme.typography.bodySmall)
         }
