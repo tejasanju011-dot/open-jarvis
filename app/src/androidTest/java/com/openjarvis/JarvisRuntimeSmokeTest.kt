@@ -135,6 +135,43 @@ class JarvisRuntimeSmokeTest {
             "WhatsApp messaging must select communication category",
             router.detectTargetCategory("send a WhatsApp message") == "COMMUNICATION"
         )
+
+        // Broader command matrix: validate intent classification without launching apps,
+        // sending messages, spending money, or changing device settings.
+        val cases = listOf(
+            "search for Kotlin tutorials" to "SEARCH",
+            "read a PDF file" to "FILE_READ",
+            "save a note for tomorrow" to "FILE_WRITE",
+            "send an email to my professor" to "EMAIL",
+            "schedule a calendar event" to "CALENDAR",
+            "translate hello into Telugu" to "TRANSLATE",
+            "take a photo with the camera" to "IMAGE_CAPTURE",
+            "pay my electricity bill" to "PAYMENT",
+            "reason through this problem" to "AI_REASONING"
+        )
+        cases.forEach { (command, expected) ->
+            assertTrue(
+                "Command '$command' must classify as $expected",
+                router.detectNeededCapabilities(command).any { it.name == expected }
+            )
+        }
+
+        assertTrue(
+            "Browser search must select browser category",
+            router.detectTargetCategory("search for Kotlin tutorials") == "BROWSER"
+        )
+        assertTrue(
+            "Email request must select email category",
+            router.detectTargetCategory("send an email") == "EMAIL"
+        )
+        assertTrue(
+            "Calendar request must select calendar category",
+            router.detectTargetCategory("schedule a meeting") == "CALENDAR"
+        )
+        assertTrue(
+            "Note request must select notes category",
+            router.detectTargetCategory("save a note") == "NOTES"
+        )
     }
 
 }
