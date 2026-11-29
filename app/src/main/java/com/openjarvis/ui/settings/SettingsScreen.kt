@@ -257,6 +257,30 @@ fun SettingsScreen(
                     enabled = !bridgeBusy && bridgeUrl.startsWith("https://") && bridgeToken.length >= 32,
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Upload diagnostic snapshot") }
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        RemoteBridgePreferences.save(settingsContext, bridgeUrl, bridgeToken)
+                        bridgeBusy = true
+                        bridgeStatus = "Creating one-time diagnostic link…"
+                        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                            val result = withContext(Dispatchers.IO) {
+                                RemoteDiagnosticsClient(bridgeUrl, bridgeToken).createOneTimeShareLink()
+                            }
+                            result.onSuccess { shareUrl ->
+                                val clipboard = settingsContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("One-time OpenJarvis diagnostic link", shareUrl))
+                                bridgeStatus = "One-time link copied · expires in 5 minutes · paste it into ChatGPT"
+                                Toast.makeText(settingsContext, "Diagnostic link copied", Toast.LENGTH_LONG).show()
+                            }.onFailure { error ->
+                                bridgeStatus = "Share link failed: ${error.message}"
+                            }
+                            bridgeBusy = false
+                        }
+                    },
+                    enabled = !bridgeBusy && bridgeUrl.startsWith("https://") && bridgeToken.length >= 32,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Create one-time ChatGPT link") }
                 Text(bridgeStatus, color = VoidColor.TextSecondary, style = TextStyle(fontSize = 12.sp))
                 Spacer(modifier = Modifier.height(28.dp))
 
