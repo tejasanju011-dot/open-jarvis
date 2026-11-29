@@ -13,6 +13,7 @@ import androidx.core.app.NotificationCompat
 import com.openjarvis.R
 import com.openjarvis.agent.AgentCore
 import com.openjarvis.agent.AgentState
+import com.openjarvis.diagnostics.DiagnosticLogger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -139,10 +140,10 @@ class WakeWordService : Service() {
                     if (commandMode) {
                         if (text.isNotBlank()) handleCommand(text)
                     } else {
-                        val match = Regex("^\\s*jarvis\\b[, ]*(.*)$", RegexOption.IGNORE_CASE).find(text)
-                        if (match != null) {
-                            val embeddedCommand = match.groupValues.getOrNull(1).orEmpty().trim()
-                            if (embeddedCommand.isNotBlank()) handleCommand(embeddedCommand)
+                        val wakeWord = WakeWordParser.parse(text)
+                        if (wakeWord != null) {
+                            DiagnosticLogger.info(applicationContext, "Wake word detected; commandPresent=\${wakeWord.command.isNotBlank()}")
+                            if (wakeWord.command.isNotBlank()) handleCommand(wakeWord.command)
                             else beginCommandCapture()
                         }
                     }
