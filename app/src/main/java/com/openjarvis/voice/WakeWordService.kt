@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import com.openjarvis.R
@@ -70,9 +71,11 @@ class WakeWordService : Service() {
                 val localModel = loadModel()
                 model = localModel
                 updateNotification("Offline model ready — say “Jarvis”")
+                Log.i("OpenJarvis", "Offline model ready; starting microphone recognition")
                 DiagnosticLogger.info(applicationContext, "Offline model ready; starting microphone recognition")
                 startRecognition(command = false)
             } catch (error: Exception) {
+                Log.e("OpenJarvis", "Model setup failed", error)
                 DiagnosticLogger.error(applicationContext, "Wake-word model setup failed", error)
                 updateNotification("Model setup failed: ${error.message ?: "unknown error"}")
                 Toast.makeText(applicationContext, "Offline voice setup failed. Check internet once to download the speech model.", Toast.LENGTH_LONG).show()
@@ -173,6 +176,7 @@ class WakeWordService : Service() {
             if (command) activeSpeechService.startListening(listener, COMMAND_TIMEOUT_MS)
             else activeSpeechService.startListening(listener)
         } catch (error: Exception) {
+            Log.e("OpenJarvis", "Microphone startup failed", error)
             updateNotification("Microphone startup failed: ${error.message ?: "unknown error"}")
             scope.launch { delay(1500); if (!busy) startRecognition(command = false) }
         }
