@@ -17,14 +17,21 @@ class JarvisAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         instance = this
 
-        val info = AccessibilityServiceInfo().apply {
-            eventTypes = AccessibilityEvent.TYPES_ALL_MASK
-            feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
-            flags = AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or
-                AccessibilityServiceInfo.FLAG_REQUEST_ENHANCED_WEB_ACCESSIBILITY
-            notificationTimeout = 100
-        }
+        // Preserve capabilities declared in accessibility_service_config.xml.
+        // Replacing this with a fresh AccessibilityServiceInfo drops the XML capabilities.
+        val info = serviceInfo ?: AccessibilityServiceInfo()
+        info.eventTypes = AccessibilityEvent.TYPES_ALL_MASK
+        info.feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
+        info.flags = info.flags or
+            AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or
+            AccessibilityServiceInfo.FLAG_REQUEST_ENHANCED_WEB_ACCESSIBILITY
+        info.notificationTimeout = 100
         serviceInfo = info
+        android.util.Log.i(
+            "OpenJarvis",
+            "Accessibility service connected; window-content=" + info.canRetrieveWindowContent +
+                ", gestures=" + info.canPerformGestures
+        )
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
