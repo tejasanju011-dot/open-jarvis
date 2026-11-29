@@ -31,7 +31,9 @@ class EmulatorLaunchSmokeTest {
             context.packageName,
             "com.openjarvis.accessibility.JarvisAccessibilityService"
         )
-        val componentId = component.flattenToString()
+        // AccessibilityManager reports service IDs with the package-relative short class name
+        // (for example com.openjarvis/.accessibility.JarvisAccessibilityService).
+        val componentId = component.flattenToShortString()
         val manager = context.getSystemService(AccessibilityManager::class.java)
 
         // First prove Android PackageManager exposes the service as an accessibility service.
