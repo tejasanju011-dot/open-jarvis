@@ -1,0 +1,72 @@
+name: Jarvis Continuous Improvement
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jarvis-continuous-improvement
+  cancel-in-progress: false
+
+jobs:
+  audit-and-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout isolated development branch
+        uses: actions/checkout@v4
+        with:
+          ref: jarvis-self-evolution
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Run unit tests
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --console=plain testDebugUnitTest
+
+      - name: Build debug candidate
+        run: ./gradlew --no-daemon --console=plain assembleDebug
+
+      - name: Generate improvement inventory
+        if: always()
+        run: |
+          mkdir -p build/jarvis-continuous-improvement
+          {
+            echo "# Jarvis continuous improvement inventory"
+            echo
+            echo "- Timestamp (UTC): $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+            echo "- Branch: `$GITHUB_REF_NAME`"
+            echo "- Commit: `$GITHUB_SHA`"
+            echo
+            echo "## Verification"
+            echo "- Unit tests and debug build are executed by this workflow."
+            echo "- This scheduled job does not write to the repository or publish an APK."
+            echo "- Candidate changes require an isolated proposal, CI verification, and human approval."
+            echo
+            echo "## Source inventory"
+            find app/src/main/java -type f \( -name '*.kt' -o -name '*.java' \) | sort
+            echo
+            echo "## TODO/FIXME markers"
+            grep -RInE 'TODO|FIXME|XXX' app/src/main/java || true
+          } > build/jarvis-continuous-improvement/report.md
+
+      - name: Upload improvement report and candidate APK
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-continuous-improvement
+          path: |
+            build/jarvis-continuous-improvement/report.md
+            app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: ignore
+          retention-days: 30
