@@ -38,6 +38,12 @@ class EmulatorLaunchSmokeTest {
             declared
         )
 
+        // Installing the instrumentation APK can reset the emulator's global
+        // accessibility master switch. Re-enable it after test APK installation,
+        // while keeping the app's accessibility service protected by BIND permission.
+        instrumentation.uiAutomation.executeShellCommand(
+            "settings --user 0 put secure accessibility_enabled 1"
+        ).close()
         val enabledList = android.provider.Settings.Secure.getString(
             context.contentResolver,
             android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
