@@ -23,6 +23,9 @@ class EmulatorLaunchSmokeTest {
         return FileInputStream(descriptor.fileDescriptor).bufferedReader().use { it.readText() }
     }
 
+    private fun shellWithExitCode(command: String): String =
+        shell("$command 2>&1; rc=\$?; echo __EXIT_CODE=\$rc")
+
     @Test
     fun jarvisAccessibilityServiceLaunchesAppAndVerifiesForeground() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -47,21 +50,30 @@ class EmulatorLaunchSmokeTest {
             declared
         )
 
-        // Enable the exact flattened component in the disposable emulator.
-        val enableResult = shell(
-            "settings put secure enabled_accessibility_services '$componentId'; " +
-                "settings put secure accessibility_enabled 1; " +
-                "settings get secure enabled_accessibility_services"
-        ).trim()
-        val enabledList = shell("settings get secure enabled_accessibility_services").trim()
-        val enabledFlag = shell("settings get secure accessibility_enabled").trim()
-        Log.i("JarvisTestLab", "Enable command output: $enableResult")
-        Log.i("JarvisTestLab", "Enabled services setting: $enabledList")
-        Log.i("JarvisTestLab", "Accessibility enabled setting: $enabledFlag")
+        // Write for the emulator's primary Android user and capture command output + exit status.
+        val putResult = shellWithExitCode(
+            "settings --user 0 put secure enabled_accessibility_services '$componentId'"
+        )
+        val flagResult = shellWithExitCode(
+            "settings --user 0 put secure accessibility_enabled 1"
+        )
+        val enabledList = shell("settings --user 0 get secure enabled_accessibility_services").trim()
+        val enabledFlag = shell("settings --user 0 get secure accessibility_enabled").trim()
+        val resolvedService = shell(
+            "cmd package resolve-service --brief -a android.accessibilityservice.AccessibilityService " +
+                "-p '${context.packageName}'"
+        )
+        Log.i("JarvisTestLab", "Enabled component ID: $componentId")
+        Log.i("JarvisTestLab", "Write enabled_accessibility_services: $putResult")
+        Log.i("JarvisTestLab", "Write accessibility_enabled: $flagResult")
+        Log.i("JarvisTestLab", "Readback enabled services: $enabledList")
+        Log.i("JarvisTestLab", "Readback accessibility enabled: $enabledFlag")
+        Log.i("JarvisTestLab", "PackageManager service resolution: $resolvedService")
         assertTrue(
             "Android did not persist Jarvis in enabled_accessibility_services. " +
-                "Readback='$enabledList', accessibility_enabled='$enabledFlag'",
-            enabledList.split(':').contains(componentId) && enabledFlag == "1"
+                "Write result='$putResult', accessibility_enabled write='$flagResult', " +
+                "readback='$enabledList', flag='$enabledFlag', resolved service='$resolvedService'",
+            enabledList.split(':').map { it.trim() }.contains(componentId) && enabledFlag == "1"
         )
 
         val serviceDeadline = System.currentTimeMillis() + 20000L
