@@ -87,7 +87,8 @@ jobs:
           arch: x86_64
           profile: pixel_2
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-snapshot-save
           script: |
             mkdir -p app/build/reports/jarvis-test-lab
             echo "::notice title=Jarvis Test Lab::Emulator booted; checking connected device"
