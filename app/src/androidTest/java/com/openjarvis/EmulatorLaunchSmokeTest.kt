@@ -55,27 +55,43 @@ class EmulatorLaunchSmokeTest {
             } && accessibilityEnabled == 1
         )
 
-        // Service binding is asynchronous. Compare normalized ComponentNames because Android
-        // may return the long form in AccessibilityManager even when PackageManager uses short form.
+        // AccessibilityManager's enabled-list API can lag or omit a service even after
+        // Android has bound it. Verify the system-server binding state directly instead.
+        fun accessibilityDump(): String {
+            val descriptor = instrumentation.uiAutomation.executeShellCommand(
+                "dumpsys accessibility"
+            )
+            return java.io.FileInputStream(descriptor.fileDescriptor)
+                .bufferedReader()
+                .use { it.readText() }
+        }
+
         val bindDeadline = System.currentTimeMillis() + 30000L
-        var enabledServiceId: String? = null
+        var accessibilityState = ""
         while (System.currentTimeMillis() < bindDeadline) {
-            enabledServiceId = manager.getEnabledAccessibilityServiceList(
-                AccessibilityServiceInfo.FEEDBACK_ALL_MASK
-            ).firstOrNull {
-                ComponentName.unflattenFromString(it.id) == component
-            }?.id
-            if (enabledServiceId != null) break
-            Thread.sleep(300)
+            accessibilityState = accessibilityDump()
+            val boundServices = accessibilityState.substringAfter("Bound services:", "")
+                .substringBefore("Binding services:")
+            if (boundServices.contains(componentId) ||
+                boundServices.contains(component.flattenToString())
+            ) break
+            Thread.sleep(500)
         }
         android.util.Log.i(
             "JarvisTestLab",
-            "AccessibilityManager enabled service ID=${enabledServiceId ?: "not reported"}"
+            "Accessibility system binding state: " +
+                accessibilityState.lines().filter {
+                    it.contains("Bound services:") || it.contains("Binding services:") ||
+                        it.contains("Crashed services:")
+                }.joinToString(" | ")
         )
-        assertNotNull(
-            "Android saved Jarvis in secure settings but AccessibilityManager did not report " +
-                "the service as enabled within 30 seconds. Inspect dumpsys accessibility and logcat.",
-            enabledServiceId
+        val boundServices = accessibilityState.substringAfter("Bound services:", "")
+            .substringBefore("Binding services:")
+        assertTrue(
+            "Android saved Jarvis in secure settings, but dumpsys accessibility did not show " +
+                "it as bound. System state: " + accessibilityState.take(12000),
+            boundServices.contains(componentId) ||
+                boundServices.contains(component.flattenToString())
         )
 
         // Instrumentation runs in com.openjarvis.test, not in the app process. Therefore it must
