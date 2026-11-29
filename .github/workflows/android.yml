@@ -142,6 +142,28 @@ jobs:
           adb -s emulator-5554 shell settings put global transition_animation_scale 0
           adb -s emulator-5554 shell settings put global window_animation_scale 0
 
+      - name: Install Jarvis and enable accessibility through ADB
+        run: |
+          set -euxo pipefail
+          adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk
+          COMPONENT="com.openjarvis/.accessibility.JarvisAccessibilityService"
+          adb -s emulator-5554 shell settings --user 0 put secure enabled_accessibility_services "$COMPONENT"
+          adb -s emulator-5554 shell settings --user 0 put secure accessibility_enabled 1
+          echo "Accessibility settings after ADB activation:"
+          ENABLED_SERVICES="$(adb -s emulator-5554 shell settings --user 0 get secure enabled_accessibility_services | tr -d '\r')"
+          ACCESSIBILITY_ENABLED="$(adb -s emulator-5554 shell settings --user 0 get secure accessibility_enabled | tr -d '\r')"
+          echo "enabled_accessibility_services=$ENABLED_SERVICES"
+          echo "accessibility_enabled=$ACCESSIBILITY_ENABLED"
+          echo "Installed accessibility service:"
+          adb -s emulator-5554 shell dumpsys package com.openjarvis | grep -A 8 -B 4 JarvisAccessibilityService || true
+          test "$ACCESSIBILITY_ENABLED" = "1"
+          case ":$ENABLED_SERVICES:" in
+            *":$COMPONENT:"*) echo "Jarvis accessibility component enabled." ;;
+            *) echo "::error::Android did not persist $COMPONENT in enabled_accessibility_services"; exit 1 ;;
+          esac
+          mkdir -p app/build/reports/jarvis-test-lab
+          adb -s emulator-5554 shell dumpsys accessibility > app/build/reports/jarvis-test-lab/accessibility-before-tests.txt
+
       - name: Run Jarvis emulator runtime tests
         timeout-minutes: 15
         run: |
@@ -150,7 +172,6 @@ jobs:
           adb devices -l
           echo "::notice title=Jarvis Test Lab::Starting Jarvis instrumentation tests"
           adb -s emulator-5554 exec-out screencap -p > app/build/reports/jarvis-test-lab/emulator-before.png || true
-          adb -s emulator-5554 shell 'screenrecord --time-limit 180 /sdcard/jarvis-test-lab.mp4 >/dev/null 2>&1 &' || true
           set +e
           ./gradlew --no-daemon --console=plain connectedDebugAndroidTest
           TEST_EXIT=$?
@@ -162,7 +183,6 @@ jobs:
           fi
           sleep 2
           adb -s emulator-5554 exec-out screencap -p > app/build/reports/jarvis-test-lab/emulator-after.png || true
-          adb -s emulator-5554 pull /sdcard/jarvis-test-lab.mp4 app/build/reports/jarvis-test-lab/emulator-session.mp4 || true
           exit "$TEST_EXIT"
 
       - name: Capture emulator runtime log
@@ -179,9 +199,9 @@ jobs:
             echo "- Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
             echo "- APK: app/build/outputs/apk/debug/app-debug.apk"
             echo "- Runtime tests: see connected Android test reports"
-            echo "- Emulator video: emulator-session.mp4 (up to 180 seconds)"
             echo "- Emulator screenshots: emulator-before.png and emulator-after.png"
             echo "- Emulator startup diagnostics: emulator-startup.log"
+            echo "- Accessibility state before tests: accessibility-before-tests.txt"
             echo "- This is a test build; a passing build is not proof of every device feature."
           } > app/build/reports/jarvis-test-lab/README.md
 
