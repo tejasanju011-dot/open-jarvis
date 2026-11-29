@@ -121,7 +121,7 @@ jobs:
           ls -la "$ANDROID_AVD_HOME"
           test -s "$ANDROID_AVD_HOME/jarvis-test-lab.ini"
           adb start-server
-          "$ANDROID_HOME/emulator/emulator" -avd jarvis-test-lab -port 5554 -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-snapshot-save > emulator-startup.log 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -avd jarvis-test-lab -port 5554 -no-window -gpu swiftshader_indirect -no-boot-anim -no-snapshot -no-snapshot-save > emulator-startup.log 2>&1 &
           EMULATOR_PID=$!
           echo "$EMULATOR_PID" > emulator.pid
           for i in $(seq 1 180); do
@@ -196,6 +196,32 @@ jobs:
           mkdir -p app/build/reports/jarvis-test-lab
           adb -s emulator-5554 shell dumpsys accessibility > app/build/reports/jarvis-test-lab/accessibility-before-tests.txt
 
+      - name: Start hands-free voice service in emulator
+        timeout-minutes: 4
+        run: |
+          set -euxo pipefail
+          adb -s emulator-5554 shell pm grant com.openjarvis android.permission.RECORD_AUDIO
+          adb -s emulator-5554 shell pm grant com.openjarvis android.permission.POST_NOTIFICATIONS || true
+          adb -s emulator-5554 shell am start -n com.openjarvis/.ui.MainActivity
+          sleep 3
+          adb -s emulator-5554 shell am start-foreground-service -n com.openjarvis/.voice.WakeWordService
+          for i in $(seq 1 90); do
+            if adb -s emulator-5554 logcat -d -s OpenJarvis:I | grep -q "Offline model ready"; then
+              echo "Wake-word model loaded and microphone recognition startup completed."
+              break
+            fi
+            if adb -s emulator-5554 logcat -d -s OpenJarvis:E | grep -q "Model setup failed\|Microphone startup failed"; then
+              adb -s emulator-5554 logcat -d -s OpenJarvis:E
+              echo "::error::Wake-word service failed to initialize."
+              exit 1
+            fi
+            sleep 2
+          done
+          adb -s emulator-5554 logcat -d -s OpenJarvis:I -s OpenJarvis:W -s OpenJarvis:E > app/build/reports/jarvis-test-lab/wake-word-service-log.txt
+          adb -s emulator-5554 shell dumpsys activity services com.openjarvis > app/build/reports/jarvis-test-lab/wake-word-service-state.txt
+          grep -q "Offline model ready" app/build/reports/jarvis-test-lab/wake-word-service-log.txt
+          echo "Wake-word service is running with its offline Vosk model loaded."
+
       - name: Run Jarvis emulator runtime tests
         timeout-minutes: 15
         run: |
@@ -248,6 +274,7 @@ jobs:
             app/build/reports/androidTests/connected/
             app/build/outputs/androidTest-results/connected/
             app/build/reports/jarvis-test-lab/
+            app/build/upgrade-test/*.apk
           if-no-files-found: warn
           retention-days: 30
 
