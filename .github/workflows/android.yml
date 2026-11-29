@@ -75,6 +75,19 @@ jobs:
           ./gradlew --no-daemon --console=plain testDebugUnitTest
           echo "::notice title=Jarvis Test Lab::Unit tests passed"
 
+      # Build a lower-version APK with the same signing key to test a real in-emulator upgrade.
+      - name: Build previous-version APK for upgrade test
+        run: |
+          set -euo pipefail
+          cp app/build.gradle app/build.gradle.current
+          trap 'mv app/build.gradle.current app/build.gradle' EXIT
+          sed -i 's/versionCode 3/versionCode 2/; s/versionName "1.0.2"/versionName "1.0.1"/' app/build.gradle
+          ./gradlew --no-daemon --console=plain assembleDebug
+          mkdir -p app/build/upgrade-test
+          cp app/build/outputs/apk/debug/app-debug.apk app/build/upgrade-test/openjarvis-v1.0.1.apk
+          mv app/build.gradle.current app/build.gradle
+          trap - EXIT
+
       # Build first so even a failed runtime test leaves a downloadable candidate APK.
       - name: Build debug APK for Test Lab
         run: |
@@ -141,6 +154,25 @@ jobs:
           adb -s emulator-5554 shell settings put global animator_duration_scale 0
           adb -s emulator-5554 shell settings put global transition_animation_scale 0
           adb -s emulator-5554 shell settings put global window_animation_scale 0
+
+      - name: Verify in-emulator APK upgrade preserves app data
+        run: |
+          set -euxo pipefail
+          OLD_APK="app/build/upgrade-test/openjarvis-v1.0.1.apk"
+          NEW_APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$OLD_APK"
+          test -s "$NEW_APK"
+          adb -s emulator-5554 install "$OLD_APK"
+          OLD_VERSION="$(adb -s emulator-5554 shell dumpsys package com.openjarvis | grep -m1 versionCode)"
+          echo "Installed baseline: $OLD_VERSION"
+          adb -s emulator-5554 shell run-as com.openjarvis sh -c 'mkdir -p files && echo preserved-by-upgrade > files/jarvis-upgrade-marker.txt'
+          adb -s emulator-5554 install -r "$NEW_APK"
+          NEW_VERSION="$(adb -s emulator-5554 shell dumpsys package com.openjarvis | grep -m1 versionCode)"
+          echo "Installed update: $NEW_VERSION"
+          case "$NEW_VERSION" in *versionCode=3*) ;; *) echo "::error::Updated APK did not install versionCode 3"; exit 1 ;; esac
+          MARKER="$(adb -s emulator-5554 shell run-as com.openjarvis cat files/jarvis-upgrade-marker.txt | tr -d '\r')"
+          test "$MARKER" = "preserved-by-upgrade"
+          echo "APK update succeeded, package signature was accepted, version advanced, and app data survived."
 
       - name: Install Jarvis and enable accessibility through ADB
         run: |
