@@ -8,64 +8,85 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 /**
- * Outbound-only, read-only diagnostics bridge. It never accepts remote commands.
+ * Outbound-only, read-only diagnostics bridge for the Google Apps Script endpoint.
+ * The permanent token is sent only in authenticated JSON POST bodies.
+ * Public GET access is limited to a short-lived, single-use share token.
+ * No remote commands or device-control operations are supported.
  */
 class RemoteDiagnosticsClient(
     private val baseUrl: String,
     private val bearerToken: String
 ) {
     private val client = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .writeTimeout(15, TimeUnit.SECONDS)
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .followRedirects(true)
         .build()
 
     fun testConnection(): Result<String> = runCatching {
-        val request = Request.Builder()
-            .url(endpoint("v1/health"))
-            .header("Authorization", "Bearer $bearerToken")
-            .get()
-            .build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("Bridge returned HTTP ${response.code}")
-            response.body?.string() ?: error("Empty bridge response")
-        }
+        postAction("health")
     }
 
     fun uploadDiagnostics(bundle: String): Result<String> = runCatching {
-        require(bundle.length <= MAX_BUNDLE_CHARS) { "Diagnostic bundle is too large" }
-        val body = bundle.toRequestBody("text/plain; charset=utf-8".toMediaType())
-        val request = Request.Builder()
-            .url(endpoint("v1/diagnostics"))
-            .header("Authorization", "Bearer $bearerToken")
-            .post(body)
-            .build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("Bridge returned HTTP ${response.code}")
-            response.body?.string() ?: "Diagnostics uploaded"
+        require(bundle.toByteArray(Charsets.UTF_8).size <= MAX_BUNDLE_BYTES) {
+            "Diagnostic bundle is too large"
         }
+        postAction("upload", bundle)
     }
 
     fun createOneTimeShareLink(): Result<String> = runCatching {
+        val response = JSONObject(postAction("createShare"))
+        response.getString("shareUrl")
+    }
+
+    private fun postAction(action: String, report: String? = null): String {
+        val payload = JSONObject()
+            .put("action", action)
+            .put("token", bearerToken)
+
+        if (report != null) payload.put("body", report)
+
+        val requestBody = payload.toString()
+            .toRequestBody(JSON_MEDIA_TYPE)
+
         val request = Request.Builder()
-            .url(endpoint("v1/diagnostics/share"))
-            .header("Authorization", "Bearer $bearerToken")
-            .post(ByteArray(0).toRequestBody(null))
+            .url(webAppUrl())
+            .post(requestBody)
+            .header("Accept", "application/json")
             .build()
+
         client.newCall(request).execute().use { response ->
-            val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful) error("Bridge returned HTTP ${response.code}")
-            JSONObject(body).getString("shareUrl")
+            val responseText = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                error("Google bridge returned HTTP ${response.code}: ${responseText.take(300)}")
+            }
+
+            val json = try {
+                JSONObject(responseText)
+            } catch (_: Exception) {
+                error("Google bridge returned an unexpected response")
+            }
+
+            if (json.has("error")) {
+                error("Google bridge: ${json.optString("error")}")
+            }
+
+            return responseText
         }
     }
 
-    private fun endpoint(path: String): String {
-        val normalized = baseUrl.trim().trimEnd('/')
-        require(normalized.startsWith("https://")) { "Use an HTTPS bridge URL" }
-        return "$normalized/$path"
+    private fun webAppUrl(): String {
+        val normalized = baseUrl.trim()
+        require(normalized.startsWith("https://script.google.com/macros/s/") &&
+            normalized.endsWith("/exec")) {
+            "Enter the complete Google Apps Script Web App URL ending in /exec"
+        }
+        return normalized
     }
 
     companion object {
-        private const val MAX_BUNDLE_CHARS = 24000
+        private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+        private const val MAX_BUNDLE_BYTES = 32 * 1024
     }
 }
