@@ -66,7 +66,7 @@ class TaskRouter(private val context: Context) {
         )
     }
     
-    private fun detectNeededCapabilities(command: String): List<Capability> {
+    internal fun detectNeededCapabilities(command: String): List<Capability> {
         val caps = mutableListOf<Capability>()
         
         when {
@@ -90,7 +90,7 @@ class TaskRouter(private val context: Context) {
         return caps
     }
     
-    private fun detectTargetCategory(command: String): String {
+    internal fun detectTargetCategory(command: String): String {
         return when {
             command.contains("message") || command.contains("text to") || command.contains("whatsapp") -> "COMMUNICATION"
             command.contains("social") || command.contains("post") || command.contains("facebook") -> "SOCIAL"
