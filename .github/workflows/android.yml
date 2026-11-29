@@ -65,11 +65,18 @@ jobs:
             gradle-${{ runner.os }}-
 
       - name: Run unit tests
-        run: chmod +x gradlew && ./gradlew --no-daemon testDebugUnitTest
+        run: |
+          echo "::notice title=Jarvis Test Lab::Starting unit tests"
+          chmod +x gradlew
+          ./gradlew --no-daemon --console=plain testDebugUnitTest
+          echo "::notice title=Jarvis Test Lab::Unit tests passed"
 
       # Build first so even a failed runtime test leaves a downloadable candidate APK.
       - name: Build debug APK for Test Lab
-        run: ./gradlew --no-daemon assembleDebug
+        run: |
+          echo "::notice title=Jarvis Test Lab::Building test APK"
+          ./gradlew --no-daemon --console=plain assembleDebug
+          echo "::notice title=Jarvis Test Lab::Test APK built"
 
       # Run the actual installed APK on a disposable Android emulator.
       - name: Run emulator runtime tests
@@ -83,12 +90,20 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
             mkdir -p app/build/reports/jarvis-test-lab
+            echo "::notice title=Jarvis Test Lab::Emulator booted; checking connected device"
+            adb devices -l
+            echo "::notice title=Jarvis Test Lab::Starting Jarvis instrumentation tests"
             adb exec-out screencap -p > app/build/reports/jarvis-test-lab/emulator-before.png || true
             adb shell 'screenrecord --time-limit 180 /sdcard/jarvis-test-lab.mp4 >/dev/null 2>&1 &' || true
             sleep 2
             set +e
-            ./gradlew --no-daemon connectedDebugAndroidTest
+            ./gradlew --no-daemon --console=plain connectedDebugAndroidTest
             TEST_EXIT=$?
+            if [ "$TEST_EXIT" -eq 0 ]; then
+              echo "::notice title=Jarvis Test Lab::Emulator tests passed"
+            else
+              echo "::error title=Jarvis Test Lab::Emulator tests failed; collecting diagnostics"
+            fi
             sleep 2
             adb exec-out screencap -p > app/build/reports/jarvis-test-lab/emulator-after.png || true
             adb pull /sdcard/jarvis-test-lab.mp4 app/build/reports/jarvis-test-lab/emulator-session.mp4 || true
