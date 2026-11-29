@@ -28,7 +28,7 @@ export default {
 
     // A share token is a random, short-lived, single-use capability for one report.
     // It is intentionally the only unauthenticated route and grants no write/control access.
-    const shareMatch = url.pathname.match(/^\\/v1\\/share\\/([a-f0-9]{64})$/);
+    const shareMatch = url.pathname.match(/^\/v1\/share\/([a-f0-9]{64})$/);
     if (request.method === "GET" && shareMatch) {
       const shareKey = `share:${shareMatch[1]}`;
       const shareRecord = await env.JARVIS_DIAGNOSTICS.get(shareKey);
