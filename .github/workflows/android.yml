@@ -87,7 +87,14 @@ jobs:
         timeout-minutes: 12
         run: |
           set -euxo pipefail
-          printf '%s\n' no | avdmanager create avd --force --name jarvis-test-lab --package "system-images;android-34;google_apis;x86_64" --abi google_apis/x86_64
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "Available AVD device profiles:"
+          avdmanager list device
+          avdmanager create avd --force --name jarvis-test-lab --package "system-images;android-34;google_apis;x86_64" --device "pixel" --abi google_apis/x86_64
+          echo "Created AVD files:"
+          ls -la "$ANDROID_AVD_HOME"
+          test -s "$ANDROID_AVD_HOME/jarvis-test-lab.ini"
           adb start-server
           "$ANDROID_HOME/emulator/emulator" -avd jarvis-test-lab -port 5554 -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-snapshot-save > emulator-startup.log 2>&1 &
           EMULATOR_PID=$!
