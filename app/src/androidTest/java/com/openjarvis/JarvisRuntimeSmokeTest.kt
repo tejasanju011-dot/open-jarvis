@@ -5,6 +5,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.openjarvis.diagnostics.DiagnosticLogger
 import com.openjarvis.ui.MainActivity
+import com.openjarvis.voice.WakeWordParser
+import com.openjarvis.intelligence.TaskRouter
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -83,6 +85,55 @@ class JarvisRuntimeSmokeTest {
         assertTrue(
             "App must declare FOREGROUND_SERVICE_MICROPHONE",
             permissions.contains("android.permission.FOREGROUND_SERVICE_MICROPHONE")
+        )
+    }
+
+
+    @Test
+    fun handsFreeWakeWordParserRecognizesWakeWordAndInlineCommands() {
+        val wakeOnly = WakeWordParser.parse("Jarvis")
+        assertNotNull("Bare Jarvis wake word must be recognized", wakeOnly)
+        assertTrue("Bare wake word must request follow-up capture", wakeOnly!!.command.isEmpty())
+
+        val inline = WakeWordParser.parse("Jarvis, open YouTube")
+        assertNotNull("Wake word followed by command must be recognized", inline)
+        assertTrue("Inline command must be preserved", inline!!.command.equals("open YouTube", ignoreCase = true))
+
+        val heyJarvis = WakeWordParser.parse("Hey Jarvis, what time is it?")
+        assertNotNull("Hey Jarvis variant must be recognized", heyJarvis)
+        assertTrue("Punctuation and command text must be normalized", heyJarvis!!.command == "what time is it?")
+
+        assertTrue("Unrelated speech must not trigger Jarvis", WakeWordParser.parse("open YouTube") == null)
+    }
+
+    @Test
+    fun taskRouterClassifiesCommonCommandsIntoExpectedCapabilities() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val router = TaskRouter(context)
+
+        assertTrue(
+            "Navigation request must route to navigation capability",
+            router.detectNeededCapabilities("navigate to the airport").any { it.name == "NAVIGATION" }
+        )
+        assertTrue(
+            "WhatsApp request must route to messaging capability",
+            router.detectNeededCapabilities("send a WhatsApp message").any { it.name == "MESSAGING" }
+        )
+        assertTrue(
+            "Music request must route to media playback capability",
+            router.detectNeededCapabilities("play music").any { it.name == "MEDIA_PLAY" }
+        )
+        assertTrue(
+            "Web request must route to browser capability",
+            router.detectNeededCapabilities("browse the internet").any { it.name == "WEB_BROWSE" }
+        )
+        assertTrue(
+            "Maps navigation must select utilities category",
+            router.detectTargetCategory("navigate using maps") == "UTILITIES"
+        )
+        assertTrue(
+            "WhatsApp messaging must select communication category",
+            router.detectTargetCategory("send a WhatsApp message") == "COMMUNICATION"
         )
     }
 
