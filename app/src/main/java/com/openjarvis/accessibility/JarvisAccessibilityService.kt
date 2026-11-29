@@ -29,8 +29,7 @@ class JarvisAccessibilityService : AccessibilityService() {
         serviceInfo = info
         android.util.Log.i(
             "OpenJarvis",
-            "Accessibility service connected; window-content=" + info.canRetrieveWindowContent +
-                ", gestures=" + info.canPerformGestures
+            "Accessibility service connected; window-content=" + info.canRetrieveWindowContent
         )
     }
 
