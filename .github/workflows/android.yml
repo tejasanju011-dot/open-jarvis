@@ -82,6 +82,18 @@ jobs:
           ./gradlew --no-daemon --console=plain assembleDebug
           echo "::notice title=Jarvis Test Lab::Test APK built"
 
+      # Grant the hosted runner access to hardware acceleration before starting x86_64 AVD.
+      - name: Configure KVM permissions
+        run: |
+          set -euxo pipefail
+          if [ ! -e /dev/kvm ]; then
+            echo "::error::This GitHub runner does not expose /dev/kvm; x86_64 Android emulator requires hardware acceleration."
+            exit 1
+          fi
+          sudo chmod 666 /dev/kvm
+          ls -l /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+
       # Start the emulator explicitly so ADB device discovery is visible and deterministic.
       - name: Boot Android emulator
         timeout-minutes: 12
@@ -157,7 +169,7 @@ jobs:
         if: always()
         run: |
           mkdir -p app/build/reports/jarvis-test-lab
-          adb -s emulator-5554 logcat -d -v threadtime > app/build/reports/jarvis-test-lab/emulator-logcat.txt || true
+          timeout 15s adb -s emulator-5554 logcat -d -v threadtime > app/build/reports/jarvis-test-lab/emulator-logcat.txt || true
           if [ -f emulator-startup.log ]; then cp emulator-startup.log app/build/reports/jarvis-test-lab/emulator-startup.log; fi
           {
             echo "# Jarvis Test Lab"
