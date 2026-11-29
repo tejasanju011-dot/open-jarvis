@@ -23,6 +23,8 @@ object SourceProposalValidator {
 
     fun validate(original: String, proposed: String, relativePath: String): Result {
         val issues = mutableListOf<String>()
+        val policy = SelfEvolutionPolicy.evaluate(relativePath, proposed)
+        if (!policy.allowed) issues += policy.reason
         if (original.isBlank() || proposed.isBlank()) issues += "Source cannot be empty."
         if (proposed.length > 200_000) issues += "Proposal exceeds the size limit."
         if (original == proposed) issues += "The generated proposal contains no changes."
