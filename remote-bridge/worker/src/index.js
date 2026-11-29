@@ -26,8 +26,6 @@ export default {
       return json({ status: "ok", service: "openjarvis-diagnostics-bridge", mode: "read-only" });
     }
 
-    if (!authorized(request, env)) return json({ error: "unauthorized" }, 401);
-
     // A share token is a random, short-lived, single-use capability for one report.
     // It is intentionally the only unauthenticated route and grants no write/control access.
     const shareMatch = url.pathname.match(/^\\/v1\\/share\\/([a-f0-9]{64})$/);
@@ -47,6 +45,8 @@ export default {
         }
       });
     }
+
+    if (!authorized(request, env)) return json({ error: "unauthorized" }, 401);
 
     if (request.method === "POST" && url.pathname === "/v1/diagnostics") {
       const declared = Number(request.headers.get("content-length") || "0");
