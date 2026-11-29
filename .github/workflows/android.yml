@@ -67,43 +67,73 @@ jobs:
       - name: Run unit tests
         run: chmod +x gradlew && ./gradlew --no-daemon testDebugUnitTest
 
-      # Cloud device testing is handled by Revyl; do not boot an emulator in GitHub Actions.
-      # Build the Android app without proprietary wake-word credentials.
-      - name: Build debug APK
+      # Build first so even a failed runtime test leaves a downloadable candidate APK.
+      - name: Build debug APK for Test Lab
         run: ./gradlew --no-daemon assembleDebug
 
+      # Run the actual installed APK on a disposable Android emulator.
+      - name: Run emulator runtime tests
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: ./gradlew --no-daemon connectedDebugAndroidTest
+
+      - name: Capture emulator runtime log
+        if: always()
+        run: |
+          mkdir -p app/build/reports/jarvis-test-lab
+          adb logcat -d -v threadtime > app/build/reports/jarvis-test-lab/emulator-logcat.txt || true
+          {
+            echo "# Jarvis Test Lab"
+            echo
+            echo "- Commit: $GITHUB_SHA"
+            echo "- Branch: $GITHUB_REF_NAME"
+            echo "- Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo "- APK: app/build/outputs/apk/debug/app-debug.apk"
+            echo "- Runtime tests: see connected Android test reports"
+            echo "- This is a test build; a passing build is not proof of every device feature."
+          } > app/build/reports/jarvis-test-lab/README.md
+
+      - name: Upload Jarvis Test Lab package
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-test-lab
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/reports/androidTests/connected/
+            app/build/outputs/androidTest-results/connected/
+            app/build/reports/jarvis-test-lab/
+          if-no-files-found: warn
+          retention-days: 30
+
+      # Optional cloud-device provider integration; disabled unless explicitly enabled in repository variables.
       - name: Install Revyl CLI
+        if: ${{ success() && vars.REVYL_ENABLED == 'true' }}
         run: |
           curl -fsSL https://revyl.com/install.sh | sh
           echo "$HOME/.revyl/bin" >> "$GITHUB_PATH"
 
       - name: Upload APK to Revyl
+        if: ${{ success() && vars.REVYL_ENABLED == 'true' }}
         env:
           REVYL_API_KEY: ${{ secrets.REVYL_API_KEY }}
           REVYL_ANDROID_APP_ID: 2547c40d-e680-4326-978a-205e26105f8f
         run: |
+          test -n "$REVYL_API_KEY"
           test -f app/build/outputs/apk/debug/app-debug.apk
           revyl build upload \
             --file app/build/outputs/apk/debug/app-debug.apk \
             --app "$REVYL_ANDROID_APP_ID" \
             --platform android \
-            --branch jarvis-repair \
-            --version "ci-${GITHUB_SHA::7}" \
+            --branch "$GITHUB_REF_NAME" \
+            --version "test-${GITHUB_SHA::7}" \
             --yes \
             --json
-
-      - name: Upload unit test reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: open-jarvis-unit-test-reports
-          path: app/build/reports/tests/testDebugUnitTest/
-          if-no-files-found: ignore
-
-      - name: Upload APK
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: open-jarvis-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
           
