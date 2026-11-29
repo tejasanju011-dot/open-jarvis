@@ -47,7 +47,7 @@ object SelfEvolutionPolicy {
     )
 
     fun evaluate(relativePath: String, content: String): Decision {
-        val path = relativePath.trim().replace('\\\\', '/').lowercase()
+        val path = relativePath.trim().replace(Regex("""\\+"""), "/").lowercase()
         if (path.isBlank() || path.startsWith("/") || path.contains(":") ||
             path.split("/").any { it.isBlank() || it == "." || it == ".." }
         ) {
