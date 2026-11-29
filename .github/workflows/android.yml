@@ -81,7 +81,18 @@ jobs:
           profile: pixel_2
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          script: ./gradlew --no-daemon connectedDebugAndroidTest
+          script: |
+            mkdir -p app/build/reports/jarvis-test-lab
+            adb exec-out screencap -p > app/build/reports/jarvis-test-lab/emulator-before.png || true
+            adb shell 'screenrecord --time-limit 180 /sdcard/jarvis-test-lab.mp4 >/dev/null 2>&1 &' || true
+            sleep 2
+            set +e
+            ./gradlew --no-daemon connectedDebugAndroidTest
+            TEST_EXIT=$?
+            sleep 2
+            adb exec-out screencap -p > app/build/reports/jarvis-test-lab/emulator-after.png || true
+            adb pull /sdcard/jarvis-test-lab.mp4 app/build/reports/jarvis-test-lab/emulator-session.mp4 || true
+            exit $TEST_EXIT
 
       - name: Capture emulator runtime log
         if: always()
@@ -96,6 +107,8 @@ jobs:
             echo "- Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
             echo "- APK: app/build/outputs/apk/debug/app-debug.apk"
             echo "- Runtime tests: see connected Android test reports"
+            echo "- Emulator video: emulator-session.mp4 (up to 180 seconds)"
+            echo "- Emulator screenshots: emulator-before.png and emulator-after.png"
             echo "- This is a test build; a passing build is not proof of every device feature."
           } > app/build/reports/jarvis-test-lab/README.md
 
