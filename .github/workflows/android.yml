@@ -165,7 +165,7 @@ jobs:
           adb -s emulator-5554 install "$OLD_APK"
           OLD_VERSION="$(adb -s emulator-5554 shell dumpsys package com.openjarvis | grep -m1 versionCode)"
           echo "Installed baseline: $OLD_VERSION"
-          adb -s emulator-5554 shell run-as com.openjarvis sh -c 'mkdir -p files && echo preserved-by-upgrade > files/jarvis-upgrade-marker.txt'
+          adb -s emulator-5554 shell "run-as com.openjarvis sh -c 'echo preserved-by-upgrade > files/jarvis-upgrade-marker.txt'"
           adb -s emulator-5554 install -r "$NEW_APK"
           NEW_VERSION="$(adb -s emulator-5554 shell dumpsys package com.openjarvis | grep -m1 versionCode)"
           echo "Installed update: $NEW_VERSION"
