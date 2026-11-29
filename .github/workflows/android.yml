@@ -29,7 +29,7 @@ jobs:
         uses: android-actions/setup-android@v4
 
       - name: Install Android SDK 34
-        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0" "emulator" "system-images;android-34;google_apis;x86_64"
 
       - name: Restore persistent debug signing key
         uses: actions/cache@v4
@@ -78,43 +78,76 @@ jobs:
           ./gradlew --no-daemon --console=plain assembleDebug
           echo "::notice title=Jarvis Test Lab::Test APK built"
 
-      # Run the actual installed APK on a disposable Android emulator.
-      - name: Run emulator runtime tests
-        uses: ReactiveCircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          disable-animations: true
-          emulator-boot-timeout: 600
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-snapshot-save
-          script: |
-            mkdir -p app/build/reports/jarvis-test-lab
-            echo "::notice title=Jarvis Test Lab::Emulator booted; checking connected device"
-            adb devices -l
-            echo "::notice title=Jarvis Test Lab::Starting Jarvis instrumentation tests"
-            adb exec-out screencap -p > app/build/reports/jarvis-test-lab/emulator-before.png || true
-            adb shell 'screenrecord --time-limit 180 /sdcard/jarvis-test-lab.mp4 >/dev/null 2>&1 &' || true
-            sleep 2
-            set +e
-            ./gradlew --no-daemon --console=plain connectedDebugAndroidTest
-            TEST_EXIT=$?
-            if [ "$TEST_EXIT" -eq 0 ]; then
-              echo "::notice title=Jarvis Test Lab::Emulator tests passed"
-            else
-              echo "::error title=Jarvis Test Lab::Emulator tests failed; collecting diagnostics"
+      # Start the emulator explicitly so ADB device discovery is visible and deterministic.
+      - name: Boot Android emulator
+        timeout-minutes: 12
+        run: |
+          set -euxo pipefail
+          echo "no" | avdmanager create avd --force --name jarvis-test-lab --package "system-images;android-34;google_apis;x86_64" --device "pixel_2"
+          adb start-server
+          emulator -avd jarvis-test-lab -port 5554 -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-snapshot-save > emulator-startup.log 2>&1 &
+          EMULATOR_PID=$!
+          echo "$EMULATOR_PID" > emulator.pid
+          for i in $(seq 1 180); do
+            if adb devices | grep -qE '^emulator-5554[[:space:]]+device$'; then
+              echo "Emulator device detected by ADB."
+              break
+            fi
+            if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
+              echo "::error::Emulator process exited before ADB detected it."
+              cat emulator-startup.log
+              exit 1
             fi
             sleep 2
-            adb exec-out screencap -p > app/build/reports/jarvis-test-lab/emulator-after.png || true
-            adb pull /sdcard/jarvis-test-lab.mp4 app/build/reports/jarvis-test-lab/emulator-session.mp4 || true
-            exit $TEST_EXIT
+          done
+          adb devices -l
+          adb -s emulator-5554 wait-for-device
+          for i in $(seq 1 180); do
+            BOOTED=$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+            if [ "$BOOTED" = "1" ]; then
+              echo "Android emulator boot completed."
+              break
+            fi
+            sleep 2
+          done
+          if [ "${BOOTED:-0}" != "1" ]; then
+            echo "::error::Emulator was detected but Android did not finish booting."
+            cat emulator-startup.log
+            exit 1
+          fi
+          adb -s emulator-5554 shell settings put global animator_duration_scale 0
+          adb -s emulator-5554 shell settings put global transition_animation_scale 0
+          adb -s emulator-5554 shell settings put global window_animation_scale 0
+
+      - name: Run Jarvis emulator runtime tests
+        timeout-minutes: 15
+        run: |
+          mkdir -p app/build/reports/jarvis-test-lab
+          echo "::notice title=Jarvis Test Lab::Emulator booted; checking connected device"
+          adb devices -l
+          echo "::notice title=Jarvis Test Lab::Starting Jarvis instrumentation tests"
+          adb -s emulator-5554 exec-out screencap -p > app/build/reports/jarvis-test-lab/emulator-before.png || true
+          adb -s emulator-5554 shell 'screenrecord --time-limit 180 /sdcard/jarvis-test-lab.mp4 >/dev/null 2>&1 &' || true
+          set +e
+          ./gradlew --no-daemon --console=plain connectedDebugAndroidTest
+          TEST_EXIT=$?
+          set -e
+          if [ "$TEST_EXIT" -eq 0 ]; then
+            echo "::notice title=Jarvis Test Lab::Emulator tests passed"
+          else
+            echo "::error title=Jarvis Test Lab::Emulator tests failed; collecting diagnostics"
+          fi
+          sleep 2
+          adb -s emulator-5554 exec-out screencap -p > app/build/reports/jarvis-test-lab/emulator-after.png || true
+          adb -s emulator-5554 pull /sdcard/jarvis-test-lab.mp4 app/build/reports/jarvis-test-lab/emulator-session.mp4 || true
+          exit "$TEST_EXIT"
 
       - name: Capture emulator runtime log
         if: always()
         run: |
           mkdir -p app/build/reports/jarvis-test-lab
-          adb logcat -d -v threadtime > app/build/reports/jarvis-test-lab/emulator-logcat.txt || true
+          adb -s emulator-5554 logcat -d -v threadtime > app/build/reports/jarvis-test-lab/emulator-logcat.txt || true
+          if [ -f emulator-startup.log ]; then cp emulator-startup.log app/build/reports/jarvis-test-lab/emulator-startup.log; fi
           {
             echo "# Jarvis Test Lab"
             echo
@@ -125,6 +158,7 @@ jobs:
             echo "- Runtime tests: see connected Android test reports"
             echo "- Emulator video: emulator-session.mp4 (up to 180 seconds)"
             echo "- Emulator screenshots: emulator-before.png and emulator-after.png"
+            echo "- Emulator startup diagnostics: emulator-startup.log"
             echo "- This is a test build; a passing build is not proof of every device feature."
           } > app/build/reports/jarvis-test-lab/README.md
 
