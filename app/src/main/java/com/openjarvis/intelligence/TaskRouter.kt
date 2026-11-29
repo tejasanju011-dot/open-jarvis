@@ -72,6 +72,7 @@ class TaskRouter(private val context: Context) {
         when {
             command.contains("search") -> caps.add(Capability.SEARCH)
             command.contains("ask ai") || command.contains("ask chat") || command.contains("reason") -> caps.add(Capability.AI_REASONING)
+            command.contains("email") || command.contains("mail") -> caps.add(Capability.EMAIL)
             command.contains("message") || command.contains("send") || command.contains("text to") -> caps.add(Capability.MESSAGING)
             command.contains("read") || command.contains("file") -> caps.add(Capability.FILE_READ)
             command.contains("write") || command.contains("save") || command.contains("note") -> caps.add(Capability.FILE_WRITE)
@@ -80,7 +81,6 @@ class TaskRouter(private val context: Context) {
             command.contains("music") || command.contains("play") -> caps.add(Capability.MEDIA_PLAY)
             command.contains("browse") || command.contains("web") || command.contains("internet") -> caps.add(Capability.WEB_BROWSE)
             command.contains("photo") || command.contains("capture") || command.contains("camera") -> caps.add(Capability.IMAGE_CAPTURE)
-            command.contains("email") || command.contains("mail") -> caps.add(Capability.EMAIL)
             command.contains("calendar") || command.contains("schedule") -> caps.add(Capability.CALENDAR)
             command.contains("translate") -> caps.add(Capability.TRANSLATE)
         }
