@@ -70,8 +70,10 @@ class WakeWordService : Service() {
                 val localModel = loadModel()
                 model = localModel
                 updateNotification("Offline model ready — say “Jarvis”")
+                DiagnosticLogger.info(applicationContext, "Offline model ready; starting microphone recognition")
                 startRecognition(command = false)
             } catch (error: Exception) {
+                DiagnosticLogger.error(applicationContext, "Wake-word model setup failed", error)
                 updateNotification("Model setup failed: ${error.message ?: "unknown error"}")
                 Toast.makeText(applicationContext, "Offline voice setup failed. Check internet once to download the speech model.", Toast.LENGTH_LONG).show()
                 stopSelf()
