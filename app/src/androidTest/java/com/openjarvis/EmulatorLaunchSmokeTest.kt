@@ -17,15 +17,6 @@ import java.io.FileInputStream
 @RunWith(AndroidJUnit4::class)
 class EmulatorLaunchSmokeTest {
 
-    private fun shell(command: String): String {
-        val descriptor = InstrumentationRegistry.getInstrumentation()
-            .uiAutomation.executeShellCommand(command)
-        return FileInputStream(descriptor.fileDescriptor).bufferedReader().use { it.readText() }
-    }
-
-    private fun shellWithExitCode(command: String): String =
-        shell("$command 2>&1; rc=\$?; echo __EXIT_CODE=\$rc")
-
     @Test
     fun jarvisAccessibilityServiceLaunchesAppAndVerifiesForeground() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -50,30 +41,29 @@ class EmulatorLaunchSmokeTest {
             declared
         )
 
-        // Write for the emulator's primary Android user and capture command output + exit status.
-        val putResult = shellWithExitCode(
-            "settings --user 0 put secure enabled_accessibility_services '$componentId'"
+        // Workflow setup enables the service with ADB before instrumentation starts.
+        // This test only verifies the state and does not attempt privileged secure-setting writes.
+        val enabledList = android.provider.Settings.Secure.getString(
+            context.contentResolver,
+            android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+        val accessibilityEnabled = android.provider.Settings.Secure.getInt(
+            context.contentResolver,
+            android.provider.Settings.Secure.ACCESSIBILITY_ENABLED,
+            0
         )
-        val flagResult = shellWithExitCode(
-            "settings --user 0 put secure accessibility_enabled 1"
-        )
-        val enabledList = shell("settings --user 0 get secure enabled_accessibility_services").trim()
-        val enabledFlag = shell("settings --user 0 get secure accessibility_enabled").trim()
-        val resolvedService = shell(
-            "cmd package resolve-service --brief -a android.accessibilityservice.AccessibilityService " +
-                "-p '${context.packageName}'"
-        )
+        val managerEnabled = manager.getEnabledAccessibilityServiceList(
+            AccessibilityServiceInfo.FEEDBACK_ALL_MASK
+        ).any { it.id == componentId }
         Log.i("JarvisTestLab", "Enabled component ID: $componentId")
-        Log.i("JarvisTestLab", "Write enabled_accessibility_services: $putResult")
-        Log.i("JarvisTestLab", "Write accessibility_enabled: $flagResult")
-        Log.i("JarvisTestLab", "Readback enabled services: $enabledList")
-        Log.i("JarvisTestLab", "Readback accessibility enabled: $enabledFlag")
-        Log.i("JarvisTestLab", "PackageManager service resolution: $resolvedService")
+        Log.i("JarvisTestLab", "Enabled services setting: $enabledList")
+        Log.i("JarvisTestLab", "Accessibility enabled flag: $accessibilityEnabled")
+        Log.i("JarvisTestLab", "AccessibilityManager reports service enabled: $managerEnabled")
         assertTrue(
-            "Android did not persist Jarvis in enabled_accessibility_services. " +
-                "Write result='$putResult', accessibility_enabled write='$flagResult', " +
-                "readback='$enabledList', flag='$enabledFlag', resolved service='$resolvedService'",
-            enabledList.split(':').map { it.trim() }.contains(componentId) && enabledFlag == "1"
+            "ADB setup did not enable Jarvis. enabled_accessibility_services='$enabledList', " +
+                "accessibility_enabled='$accessibilityEnabled', managerEnabled='$managerEnabled'",
+            enabledList.split(':').map { it.trim() }.contains(componentId) &&
+                accessibilityEnabled == 1 && managerEnabled
         )
 
         val serviceDeadline = System.currentTimeMillis() + 20000L
@@ -85,8 +75,7 @@ class EmulatorLaunchSmokeTest {
         }
 
         if (service == null) {
-            val accessibilityDump = shell("dumpsys accessibility")
-            Log.e("JarvisTestLab", "Accessibility service did not bind. dumpsys accessibility:\\n$accessibilityDump")
+            Log.e("JarvisTestLab", "Accessibility service did not bind; inspect workflow-captured dumpsys accessibility and logcat.")
             Log.e("JarvisTestLab", "Service metadata: ${declared!!.resolveInfo.serviceInfo}")
         }
         assertNotNull(
