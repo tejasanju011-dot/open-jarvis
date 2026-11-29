@@ -4,6 +4,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 /**
@@ -42,6 +43,19 @@ class RemoteDiagnosticsClient(
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("Bridge returned HTTP ${response.code}")
             response.body?.string() ?: "Diagnostics uploaded"
+        }
+    }
+
+    fun createOneTimeShareLink(): Result<String> = runCatching {
+        val request = Request.Builder()
+            .url(endpoint("v1/diagnostics/share"))
+            .header("Authorization", "Bearer $bearerToken")
+            .post(ByteArray(0).toRequestBody(null))
+            .build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) error("Bridge returned HTTP ${response.code}")
+            JSONObject(body).getString("shareUrl")
         }
     }
 
