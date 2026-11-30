@@ -20,7 +20,9 @@ object ActionRiskPolicy {
     fun requiresConfirmation(action: Action, foregroundPackage: String?): Boolean {
         val foreground = foregroundPackage?.lowercase().orEmpty()
         return when (action.action) {
-            Action.TYPE -> foreground in communicationPackages || foreground in financePackages
+            // If Android cannot identify the active window, fail closed and ask the user.
+            Action.TYPE -> foreground.isBlank() ||
+                foreground in communicationPackages || foreground in financePackages
             Action.TAP -> {
                 val target = action.text?.lowercase()?.trim().orEmpty()
                 target.isNotBlank() && consequentialTargets.any { target == it || target.contains(it) }
