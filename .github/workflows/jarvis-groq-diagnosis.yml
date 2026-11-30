@@ -1,0 +1,43 @@
+name: Jarvis Groq AI Diagnosis
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 2 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jarvis-groq-diagnosis
+  cancel-in-progress: false
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout isolated development branch
+        uses: actions/checkout@v4
+        with:
+          ref: jarvis-self-evolution
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run read-only AI diagnosis
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_MODEL: openai/gpt-oss-20b
+        run: python scripts/jarvis_groq_diagnosis.py
+
+      - name: Upload diagnosis report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-groq-diagnosis
+          path: build/jarvis-groq-diagnosis/diagnosis.md
+          if-no-files-found: warn
+          retention-days: 14
