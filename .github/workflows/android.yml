@@ -8,6 +8,7 @@ on:
       - jarvis-self-evolution
       - jarvis/phase2-action-safety-20261130
       - jarvis/phase3-device-validation-20261130
+      - jarvis/phase4-local-command-interpreter-20261130
   workflow_dispatch:
 
 permissions:
