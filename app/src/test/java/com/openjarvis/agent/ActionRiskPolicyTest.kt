@@ -22,7 +22,7 @@ class ActionRiskPolicyTest {
         assertFalse(ActionRiskPolicy.requiresConfirmation(Action(Action.TAP, text = "Settings"), "com.android.settings"))
     }
 
-    @Test fun unknownForegroundDoesNotTreatTypingAsMessaging() {
-        assertFalse(ActionRiskPolicy.requiresConfirmation(Action(Action.TYPE, value = "hello"), null))
+    @Test fun unknownForegroundRequiresApprovalBeforeTyping() {
+        assertTrue(ActionRiskPolicy.requiresConfirmation(Action(Action.TYPE, value = "hello"), null))
     }
 }
