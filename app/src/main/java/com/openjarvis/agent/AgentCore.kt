@@ -18,6 +18,7 @@ import com.openjarvis.builder.SelfCodeWorkspace
 import com.openjarvis.builder.SourceProposalValidator
 import com.openjarvis.diagnostics.DiagnosticLogger
 import com.openjarvis.diagnostics.LiveDiagnosisEngine
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -52,6 +53,13 @@ class AgentCore(private val context: Context) {
 
     private val _state = MutableStateFlow<AgentState>(AgentState.Idle)
     val state: StateFlow<AgentState> = _state
+    private val _pendingActionApproval = MutableStateFlow<PendingActionApproval?>(null)
+    val pendingActionApproval: StateFlow<PendingActionApproval?> = _pendingActionApproval
+    @Volatile private var actionApprovalDecision: CompletableDeferred<Boolean>? = null
+
+    fun resolveActionApproval(approved: Boolean) {
+        actionApprovalDecision?.complete(approved)
+    }
 
     private val systemPrompt = """
 You are Open Jarvis — an Android device control AI agent.
@@ -436,6 +444,27 @@ ${sourceCode.take(120000)}
             )
 
             val service = JarvisAccessibilityService.instance
+            val foregroundPackage = service?.foregroundPackageName()
+            if (ActionRiskPolicy.requiresConfirmation(action, foregroundPackage)) {
+                val decision = CompletableDeferred<Boolean>()
+                actionApprovalDecision = decision
+                _pendingActionApproval.value = PendingActionApproval(
+                    description = ActionRiskPolicy.describe(action, foregroundPackage),
+                    actionType = action.action
+                )
+                DiagnosticLogger.info(context, "Sensitive action awaiting explicit user approval: type=${action.action}, app=${foregroundPackage ?: "unknown"}")
+                val approved = try {
+                    decision.await()
+                } finally {
+                    actionApprovalDecision = null
+                    _pendingActionApproval.value = null
+                }
+                if (!approved) {
+                    _state.value = AgentState.Error("Action cancelled. No sensitive action was performed.")
+                    DiagnosticLogger.info(context, "User rejected sensitive action type=${action.action}")
+                    return
+                }
+            }
 
             when (action.action) {
 
