@@ -1,0 +1,96 @@
+name: Jarvis Proposal Verification and PR
+
+on:
+  push:
+    branches:
+      - "jarvis/proposal/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jarvis-proposal-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify-proposal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - name: Validate proposal branch
+        shell: bash
+        run: |
+          case "${GITHUB_REF_NAME}" in
+            jarvis/proposal/*) ;;
+            *) echo "Refusing non-proposal branch"; exit 1 ;;
+          esac
+          if [ "${GITHUB_REF_NAME}" = "jarvis/proposal/" ]; then
+            echo "Proposal branch name is incomplete"
+            exit 1
+          fi
+
+      - name: Checkout proposal without persisted credentials
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Run unit tests
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --console=plain testDebugUnitTest
+
+      - name: Build debug candidate
+        run: ./gradlew --no-daemon --console=plain assembleDebug
+
+  open-review-pr:
+    needs: verify-proposal
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Open or reuse review pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROPOSAL_BRANCH: ${{ github.ref_name }}
+          BASE_BRANCH: jarvis-self-evolution
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          existing_pr="$(gh pr list --repo "$GH_REPO" --head "$PROPOSAL_BRANCH" --base "$BASE_BRANCH" --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$existing_pr" ]; then
+            echo "Reusing existing pull request #$existing_pr"
+          else
+            cat > pr-body.md <<'EOF'
+          ## Jarvis-generated proposal
+
+          This pull request was opened after the isolated proposal verification job passed.
+
+          - [ ] Human reviewer inspected the complete diff and rationale.
+          - [ ] Human reviewer confirmed the change is within the approved scope.
+          - [ ] Required CI checks passed.
+          - [ ] Human explicitly approved merging this change.
+
+          **Safety:** Verification runs in a separate job from PR creation. The build
+          job has no pull-request write permission, and checkout does not persist its
+          Git credential. This workflow does not merge the pull request, publish an
+          APK, or modify signing credentials. Merge and release remain human-controlled.
+          EOF
+            gh pr create \
+              --repo "$GH_REPO" \
+              --base "$BASE_BRANCH" \
+              --head "$PROPOSAL_BRANCH" \
+              --title "Jarvis proposal: $PROPOSAL_BRANCH" \
+              --body-file pr-body.md
+          fi
