@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 OUT = ROOT / "build" / "jarvis-groq-diagnosis" / "diagnosis.md"
-MODEL = os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile")
+MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b")
 MAX_SOURCE_CHARS = 14_000
 MAX_FILE_CHARS = 2_500
 
@@ -83,7 +83,9 @@ SOURCE INVENTORY:
             {"role": "user", "content": prompt},
         ],
         "temperature": 0.2,
-        "max_tokens": 1800,
+        "max_completion_tokens": 2500,
+        "reasoning_effort": "low",
+        "include_reasoning": False,
     }
     request = urllib.request.Request(
         "https://api.groq.com/openai/v1/chat/completions",
