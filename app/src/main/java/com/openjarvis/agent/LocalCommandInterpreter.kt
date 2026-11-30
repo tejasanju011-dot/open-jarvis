@@ -6,14 +6,14 @@ package com.openjarvis.agent
  */
 object LocalCommandInterpreter {
     private val openAppPattern = Regex(
-        """^(?:please\\s+)?(?:open|launch|start|go\\s+to)\\s+([a-z0-9][a-z0-9 ._+&-]{0,49})$""",
+        """^(?:please\s+)?(?:open|launch|start|go\s+to)\s+([a-z0-9][a-z0-9 ._+&-]{0,49})$""",
         RegexOption.IGNORE_CASE
     )
 
     fun parse(command: String): List<Action>? {
         val normalized = command.trim().lowercase()
             .replace(Regex("""[.!?]+$"""), "")
-            .replace(Regex("""\\s+"""), " ")
+            .replace(Regex("""\s+"""), " ")
         if (normalized.isBlank()) return null
 
         return when (normalized) {
