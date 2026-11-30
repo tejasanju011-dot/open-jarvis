@@ -18,7 +18,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 OUT = ROOT / "build" / "jarvis-groq-diagnosis" / "diagnosis.md"
 MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b")
 MAX_SOURCE_CHARS = 14_000
-MAX_FILE_CHARS = 2_000
+MAX_FILE_CHARS = 4_000
 SOURCE_SUFFIXES = {".kt", ".java", ".xml"}
 
 
@@ -53,6 +53,8 @@ def select_excerpts(source_files, test_files):
         "AndroidManifest.xml",
         "accessibility_service_config.xml",
         "JarvisAccessibilityService.kt",
+        "ScreenReader.kt",
+        "ActionExecutor.kt",
         "OpenJarvisApplication.kt",
     )
     for name in priority_names:
@@ -72,11 +74,18 @@ def select_excerpts(source_files, test_files):
 
 
 def validate_referenced_paths(answer, inventory):
-    # Require exact repository-relative paths whenever the model names source files.
-    mentioned = re.findall(r"`([^\`]+\.(?:kt|java|xml))`", answer)
-    unknown = sorted({path for path in mentioned if path not in inventory})
+    # Accept exact paths, or basenames only when they map to one unique inventory entry.
+    mentioned = re.findall(r"\\x60([^\\x60]+\\.(?:kt|java|xml))\\x60", answer)
+    basenames = {}
+    for path in inventory:
+        basenames.setdefault(pathlib.PurePosixPath(path).name, []).append(path)
+    unknown = []
+    for ref in sorted(set(mentioned)):
+        if ref in inventory:
+            continue
+        if len(basenames.get(ref, [])) != 1:
+            unknown.append(ref)
     return unknown
-
 
 def main():
     key = os.environ.get("GROQ_API_KEY", "").strip()
@@ -177,7 +186,7 @@ SOURCE EXCERPTS (only these contents were inspected):
         f"- Generated (UTC): {datetime.now(timezone.utc).isoformat()}\n"
         f"- Model: {MODEL}\n"
         f"- Source paths in inventory: {len(inventory)}\n"
-        f"- Production excerpts supplied: {len(source_files)} available\n"
+        f"- Production source files inventoried: {len(source_files)}\n"
         f"- Test source files in inventory: {len(test_files)}\n"
         f"- Excerpt files sent to model: {len(chunks)}\n"
         f"- Validation status: {status}\n"
