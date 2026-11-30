@@ -38,7 +38,7 @@ jobs:
       - name: Run read-only AI diagnosis
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          GROQ_MODEL: openai/gpt-oss-20b
+          GROQ_MODEL: llama-3.3-70b-versatile
         run: python scripts/jarvis_groq_diagnosis.py
 
       - name: Upload diagnosis report
