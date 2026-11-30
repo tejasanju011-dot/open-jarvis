@@ -22,8 +22,7 @@ class AIAppInteractor(private val context: Context) {
             .getLaunchIntentForPackage(meta.packageName)
             ?: return false
 
-        service.openAppByPackage(meta.packageName)
-        return true
+        return service.openAppByPackage(meta.packageName)
     }
 
     fun clearContext() {

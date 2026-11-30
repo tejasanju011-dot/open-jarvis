@@ -18,6 +18,7 @@ import com.openjarvis.builder.SelfCodeWorkspace
 import com.openjarvis.builder.SourceProposalValidator
 import com.openjarvis.diagnostics.DiagnosticLogger
 import com.openjarvis.diagnostics.LiveDiagnosisEngine
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -27,6 +28,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 class AgentCore(private val context: Context) {
 
@@ -52,6 +54,13 @@ class AgentCore(private val context: Context) {
 
     private val _state = MutableStateFlow<AgentState>(AgentState.Idle)
     val state: StateFlow<AgentState> = _state
+    private val _pendingActionApproval = MutableStateFlow<PendingActionApproval?>(null)
+    val pendingActionApproval: StateFlow<PendingActionApproval?> = _pendingActionApproval
+    @Volatile private var actionApprovalDecision: CompletableDeferred<Boolean>? = null
+
+    fun resolveActionApproval(approved: Boolean) {
+        actionApprovalDecision?.complete(approved)
+    }
 
     private val systemPrompt = """
 You are Open Jarvis — an Android device control AI agent.
@@ -436,6 +445,32 @@ ${sourceCode.take(120000)}
             )
 
             val service = JarvisAccessibilityService.instance
+            val foregroundPackage = service?.foregroundPackageName()
+            if (ActionRiskPolicy.requiresConfirmation(action, foregroundPackage)) {
+                val decision = CompletableDeferred<Boolean>()
+                actionApprovalDecision = decision
+                _pendingActionApproval.value = PendingActionApproval(
+                    description = ActionRiskPolicy.describe(action, foregroundPackage),
+                    actionType = action.action
+                )
+                DiagnosticLogger.info(context, "Sensitive action awaiting explicit user approval: type=${action.action}, app=${foregroundPackage ?: "unknown"}")
+                val approved = try {
+                    withTimeoutOrNull(60_000L) { decision.await() }
+                } finally {
+                    actionApprovalDecision = null
+                    _pendingActionApproval.value = null
+                }
+                if (approved != true) {
+                    val reason = if (approved == null) {
+                        "Approval timed out. No sensitive action was performed."
+                    } else {
+                        "Action cancelled. No sensitive action was performed."
+                    }
+                    _state.value = AgentState.Error(reason)
+                    DiagnosticLogger.info(context, "Sensitive action not approved: type=${action.action}, timedOut=${approved == null}")
+                    return
+                }
+            }
 
             when (action.action) {
 
@@ -629,15 +664,24 @@ ${sourceCode.take(120000)}
                 }
 
                 Action.PRESS_BACK -> {
-                    service?.pressBack()
+                    if (service?.pressBack() != true) {
+                        _state.value = AgentState.Error("Android Back action failed: accessibility service unavailable or action rejected.")
+                        return
+                    }
                 }
 
                 Action.PRESS_HOME -> {
-                    service?.pressHome()
+                    if (service?.pressHome() != true) {
+                        _state.value = AgentState.Error("Android Home action failed: accessibility service unavailable or action rejected.")
+                        return
+                    }
                 }
 
                 Action.PRESS_RECENTS -> {
-                    service?.pressRecents()
+                    if (service?.pressRecents() != true) {
+                        _state.value = AgentState.Error("Android Recents action failed: accessibility service unavailable or action rejected.")
+                        return
+                    }
                 }
 
                 Action.AI_PROMPT -> {
@@ -678,25 +722,29 @@ ${sourceCode.take(120000)}
                         }
                         workingMemory.set(outputKey ?: "summary", summary)
                         workingMemory.set("summary", summary)
-                    } else if (packageName != null) {
+                    } else {
                         val meta = AIApps.KNOWN_AI_APPS[packageName]
-
-                        if (meta != null) {
-                            aiAppInteractor.openAIApp(meta)
-
-                            delay(2000)
-
-                            aiAppInteractor.typePrompt(prompt)
-
-                            delay(1000)
-
-                            val response =
-                                aiAppInteractor.waitForResponse()
-
-                            if (outputKey != null) {
-                                workingMemory.set(outputKey, response)
-                            }
+                        if (meta == null) {
+                            _state.value = AgentState.Error("Requested AI app is not supported by Jarvis: $packageName")
+                            return
                         }
+                        val opened = aiAppInteractor.openAIApp(meta)
+                        if (!opened) {
+                            _state.value = AgentState.Error("Could not open the requested AI app: $packageName")
+                            return
+                        }
+                        delay(2000)
+                        if (!aiAppInteractor.typePrompt(prompt)) {
+                            _state.value = AgentState.Error("Could not enter the prompt in $packageName")
+                            return
+                        }
+                        delay(1000)
+                        val response = aiAppInteractor.waitForResponse()
+                        if (response.isBlank()) {
+                            _state.value = AgentState.Error("The requested AI app did not return a readable response.")
+                            return
+                        }
+                        if (outputKey != null) workingMemory.set(outputKey, response)
                     }
                 }
 
