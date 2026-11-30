@@ -4,20 +4,22 @@
 
 Jarvis may investigate failures and prepare source-code proposals. A proposal is
 pushed to a dedicated branch named `jarvis/proposal/<short-description>`.
-The workflow in `.github/workflows/jarvis-proposal-review.yml` then runs the
-unit tests and debug build. Only after both succeed does it open a pull request
-against `jarvis-self-evolution`.
+The workflow in `.github/workflows/jarvis-proposal-review.yml` runs unit tests
+and a debug build in an isolated verification job. Only after both succeed does
+a separate job open a pull request against `jarvis-self-evolution`.
 
 ## Approval boundary
 
 - The proposal branch is isolated from `main` and the development base branch.
-- The workflow has read-only repository contents permission and pull-request
-  creation permission. It cannot push commits, merge, publish releases, or
-  change repository settings.
+- The verification job has only read access to repository contents.
+- Checkout sets `persist-credentials: false`, so the checkout token is not left
+  in Git configuration for proposal build scripts to read.
+- Pull-request write permission exists only in a separate job that does not
+  check out or execute proposal code.
 - A passing build is evidence for review, not permission to merge.
 - A human must inspect the full diff and explicitly merge the pull request.
 - APK release/signing remains a separate human-controlled process.
-- Failed tests or builds prevent automatic pull-request creation.
+- Failed tests or builds prevent the PR-creation job from running.
 
 ## Required branch convention
 
