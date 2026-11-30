@@ -75,7 +75,8 @@ def select_excerpts(source_files, test_files):
 
 def validate_referenced_paths(answer, inventory):
     # Accept exact paths, or basenames only when they map to one unique inventory entry.
-    mentioned = re.findall(r"\\x60([^\\x60]+\\.(?:kt|java|xml))\\x60", answer)
+    tick = chr(96)
+    mentioned = re.findall(tick + r"([^" + tick + r"]+\\.(?:kt|java|xml))" + tick, answer)
     basenames = {}
     for path in inventory:
         basenames.setdefault(pathlib.PurePosixPath(path).name, []).append(path)
