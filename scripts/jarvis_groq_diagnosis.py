@@ -91,6 +91,8 @@ SOURCE INVENTORY:
         headers={
             "Authorization": f"Bearer {key}",
             "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": "Jarvis-AI-Diagnostic/1.0",
         },
         method="POST",
     )
