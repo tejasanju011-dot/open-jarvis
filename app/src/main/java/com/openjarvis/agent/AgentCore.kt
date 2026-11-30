@@ -127,6 +127,32 @@ RULES:
                     // "Go back to YouTube" means navigate to YouTube, not Android Back.
                     val commandToRun = normalizeAppNavigationCommand(sanitizedCommand)
 
+                    // Deterministic device-control commands run locally and never call Groq.
+                    val localActions = LocalCommandInterpreter.parse(commandToRun)
+                    if (localActions != null) {
+                        stage = "executing local command"
+                        DiagnosticLogger.info(context, "Local command matched; skipping AI provider")
+                        _state.value = AgentState.Running("Executing locally...")
+                        executeActions(localActions, commandToRun)
+                        if (_state.value !is AgentState.Error) {
+                            graphifyRepo.logTask(
+                                command = commandToRun,
+                                result = "success",
+                                provider = "local",
+                                latencyMs = 0L
+                            )
+                            _state.value = AgentState.Done("Completed locally")
+                        } else {
+                            graphifyRepo.logTask(
+                                command = commandToRun,
+                                result = "failed: local action",
+                                provider = "local",
+                                latencyMs = 0L
+                            )
+                        }
+                        return@withLock
+                    }
+
                     stage = "analyzing task"
                     DiagnosticLogger.info(context, "Agent stage: $stage")
                     _state.value = AgentState.Running("Analyzing task...")
