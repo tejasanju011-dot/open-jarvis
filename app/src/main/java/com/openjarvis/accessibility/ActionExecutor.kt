@@ -46,8 +46,8 @@ class ActionExecutor(private val service: JarvisAccessibilityService) {
                 val label = action.label
 
                 if (packageName != null) {
-                    service.openAppByPackage(packageName)
-                    ActionResult(action, true, null)
+                    val success = service.openAppByPackage(packageName)
+                    ActionResult(action, success, if (!success) "Could not open package: $packageName" else null)
                 } else if (label != null) {
                     val success = service.openAppByLabel(label)
                     ActionResult(
@@ -91,18 +91,18 @@ class ActionExecutor(private val service: JarvisAccessibilityService) {
             }
 
             Action.PRESS_BACK -> {
-                service.pressBack()
-                ActionResult(action, true, null)
+                val success = service.pressBack()
+                ActionResult(action, success, if (!success) "Android Back action was rejected" else null)
             }
 
             Action.PRESS_HOME -> {
-                service.pressHome()
-                ActionResult(action, true, null)
+                val success = service.pressHome()
+                ActionResult(action, success, if (!success) "Android Home action was rejected" else null)
             }
 
             Action.PRESS_RECENTS -> {
-                service.pressRecents()
-                ActionResult(action, true, null)
+                val success = service.pressRecents()
+                ActionResult(action, success, if (!success) "Android Recents action was rejected" else null)
             }
 
             else -> {
