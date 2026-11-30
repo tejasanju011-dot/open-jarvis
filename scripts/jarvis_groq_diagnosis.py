@@ -17,8 +17,8 @@ from datetime import datetime, timezone
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 OUT = ROOT / "build" / "jarvis-groq-diagnosis" / "diagnosis.md"
 MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b")
-MAX_SOURCE_CHARS = 14_000
-MAX_FILE_CHARS = 4_000
+MAX_SOURCE_CHARS = 6_000
+MAX_FILE_CHARS = 1_600
 SOURCE_SUFFIXES = {".kt", ".java", ".xml"}
 
 
@@ -133,7 +133,7 @@ SOURCE EXCERPTS (only these contents were inspected):
             {"role": "user", "content": prompt},
         ],
         "temperature": 0.1,
-        "max_completion_tokens": 2500,
+        "max_completion_tokens": 1000,
         "reasoning_effort": "low",
         "include_reasoning": False,
     }
@@ -150,8 +150,22 @@ SOURCE EXCERPTS (only these contents were inspected):
     )
 
     try:
-        with urllib.request.urlopen(request, timeout=90) as response:
-            result = json.loads(response.read().decode("utf-8"))
+        # Retry one transient free-tier token-rate response using Retry-After.
+        for attempt in range(2):
+            try:
+                with urllib.request.urlopen(request, timeout=90) as response:
+                    result = json.loads(response.read().decode("utf-8"))
+                break
+            except urllib.error.HTTPError as exc:
+                if exc.code != 429 or attempt == 1:
+                    raise
+                retry_after = exc.headers.get("Retry-After", "15")
+                try:
+                    wait_seconds = min(max(float(retry_after), 1.0), 30.0)
+                except ValueError:
+                    wait_seconds = 15.0
+                import time
+                time.sleep(wait_seconds)
         answer = (result["choices"][0]["message"].get("content") or "").strip()
         if not answer:
             choice = result["choices"][0]
