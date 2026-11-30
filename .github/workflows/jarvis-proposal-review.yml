@@ -69,7 +69,7 @@ jobs:
           VERIFIED_SHA: ${{ github.sha }}
         shell: bash
         run: |
-          encoded_branch="${PROPOSAL_BRANCH//\\//%2F}"
+          encoded_branch="${PROPOSAL_BRANCH//\//%2F}"
           branch_head="$(gh api "repos/$GH_REPO/branches/$encoded_branch" --jq '.commit.sha')"
           if [ "$branch_head" != "$VERIFIED_SHA" ]; then
             echo "Proposal branch moved after verification; refusing to open a PR."
