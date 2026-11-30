@@ -28,6 +28,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 class AgentCore(private val context: Context) {
 
@@ -454,14 +455,19 @@ ${sourceCode.take(120000)}
                 )
                 DiagnosticLogger.info(context, "Sensitive action awaiting explicit user approval: type=${action.action}, app=${foregroundPackage ?: "unknown"}")
                 val approved = try {
-                    decision.await()
+                    withTimeoutOrNull(60_000L) { decision.await() }
                 } finally {
                     actionApprovalDecision = null
                     _pendingActionApproval.value = null
                 }
-                if (!approved) {
-                    _state.value = AgentState.Error("Action cancelled. No sensitive action was performed.")
-                    DiagnosticLogger.info(context, "User rejected sensitive action type=${action.action}")
+                if (approved != true) {
+                    val reason = if (approved == null) {
+                        "Approval timed out. No sensitive action was performed."
+                    } else {
+                        "Action cancelled. No sensitive action was performed."
+                    }
+                    _state.value = AgentState.Error(reason)
+                    DiagnosticLogger.info(context, "Sensitive action not approved: type=${action.action}, timedOut=${approved == null}")
                     return
                 }
             }
