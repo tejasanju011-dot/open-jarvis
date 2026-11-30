@@ -45,6 +45,7 @@ fun CommandScreen(
     val selfCodeProposal by agentCore.selfCodeProposal.collectAsState()
     val selfCodeStatus by agentCore.selfCodeStatus.collectAsState()
     val agentState by agentCore.state.collectAsState()
+    val pendingActionApproval by agentCore.pendingActionApproval.collectAsState()
     val isRunning = agentState is AgentState.Running
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -359,6 +360,32 @@ fun CommandScreen(
                 }
             }
         }
+    }
+
+    pendingActionApproval?.let { approval ->
+        AlertDialog(
+            onDismissRequest = { agentCore.resolveActionApproval(false) },
+            title = { Text("Jarvis needs your approval") },
+            text = {
+                Column {
+                    Text("This action may send or change information in another app.")
+                    Spacer(Modifier.height(8.dp))
+                    Text(approval.description)
+                    Spacer(Modifier.height(8.dp))
+                    Text("If you did not request this exact action, cancel it.")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { agentCore.resolveActionApproval(true) }) {
+                    Text("Approve this action")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { agentCore.resolveActionApproval(false) }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 
     supportBundle?.let { bundle ->
