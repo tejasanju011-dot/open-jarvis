@@ -38,3 +38,8 @@ object ActionRiskPolicy {
         }
     }
 }
+
+data class PendingActionApproval(
+    val description: String,
+    val actionType: String
+)
