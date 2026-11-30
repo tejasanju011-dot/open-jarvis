@@ -658,15 +658,24 @@ ${sourceCode.take(120000)}
                 }
 
                 Action.PRESS_BACK -> {
-                    service?.pressBack()
+                    if (service?.pressBack() != true) {
+                        _state.value = AgentState.Error("Android Back action failed: accessibility service unavailable or action rejected.")
+                        return
+                    }
                 }
 
                 Action.PRESS_HOME -> {
-                    service?.pressHome()
+                    if (service?.pressHome() != true) {
+                        _state.value = AgentState.Error("Android Home action failed: accessibility service unavailable or action rejected.")
+                        return
+                    }
                 }
 
                 Action.PRESS_RECENTS -> {
-                    service?.pressRecents()
+                    if (service?.pressRecents() != true) {
+                        _state.value = AgentState.Error("Android Recents action failed: accessibility service unavailable or action rejected.")
+                        return
+                    }
                 }
 
                 Action.AI_PROMPT -> {
@@ -707,25 +716,29 @@ ${sourceCode.take(120000)}
                         }
                         workingMemory.set(outputKey ?: "summary", summary)
                         workingMemory.set("summary", summary)
-                    } else if (packageName != null) {
+                    } else {
                         val meta = AIApps.KNOWN_AI_APPS[packageName]
-
-                        if (meta != null) {
-                            aiAppInteractor.openAIApp(meta)
-
-                            delay(2000)
-
-                            aiAppInteractor.typePrompt(prompt)
-
-                            delay(1000)
-
-                            val response =
-                                aiAppInteractor.waitForResponse()
-
-                            if (outputKey != null) {
-                                workingMemory.set(outputKey, response)
-                            }
+                        if (meta == null) {
+                            _state.value = AgentState.Error("Requested AI app is not supported by Jarvis: $packageName")
+                            return
                         }
+                        val opened = aiAppInteractor.openAIApp(meta)
+                        if (!opened) {
+                            _state.value = AgentState.Error("Could not open the requested AI app: $packageName")
+                            return
+                        }
+                        delay(2000)
+                        if (!aiAppInteractor.typePrompt(prompt)) {
+                            _state.value = AgentState.Error("Could not enter the prompt in $packageName")
+                            return
+                        }
+                        delay(1000)
+                        val response = aiAppInteractor.waitForResponse()
+                        if (response.isBlank()) {
+                            _state.value = AgentState.Error("The requested AI app did not return a readable response.")
+                            return
+                        }
+                        if (outputKey != null) workingMemory.set(outputKey, response)
                     }
                 }
 
