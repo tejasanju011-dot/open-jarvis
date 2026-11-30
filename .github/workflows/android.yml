@@ -6,6 +6,7 @@ on:
     branches:
       - jarvis-repair
       - jarvis-self-evolution
+      - jarvis/phase2-action-safety-20261130
   workflow_dispatch:
 
 permissions:
