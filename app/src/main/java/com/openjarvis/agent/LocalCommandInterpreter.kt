@@ -11,9 +11,11 @@ object LocalCommandInterpreter {
     )
 
     fun parse(command: String): List<Action>? {
-        val normalized = command.trim().lowercase()
+        // Keep a case-preserving form for app labels; use lowercase only for command matching.
+        val normalizedOriginal = command.trim()
             .replace(Regex("""[.!?]+$"""), "")
             .replace(Regex("""\s+"""), " ")
+        val normalized = normalizedOriginal.lowercase()
         if (normalized.isBlank()) return null
 
         return when (normalized) {
@@ -29,9 +31,9 @@ object LocalCommandInterpreter {
             "go to settings", "open android settings" ->
                 listOf(Action(Action.OPEN_APP, label = "Settings"))
             else -> {
-                val match = openAppPattern.matchEntire(normalized) ?: return null
+                val match = openAppPattern.matchEntire(normalizedOriginal) ?: return null
                 val label = match.groupValues[1].trim()
-                if (label.isBlank() || label in setOf("home", "back", "recents", "settings")) {
+                if (label.isBlank() || label.lowercase() in setOf("home", "back", "recents", "settings")) {
                     return null
                 }
                 listOf(Action(Action.OPEN_APP, label = label))
