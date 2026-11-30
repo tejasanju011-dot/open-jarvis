@@ -1,6 +1,14 @@
 name: Jarvis Groq AI Diagnosis
 
 on:
+  push:
+    branches:
+      - jarvis-self-evolution
+    paths:
+      - "scripts/jarvis_groq_diagnosis.py"
+      - ".github/workflows/jarvis-groq-diagnosis.yml"
+      - "app/src/main/**"
+      - "app/src/test/**"
   workflow_dispatch:
   schedule:
     - cron: "41 2 * * *"
