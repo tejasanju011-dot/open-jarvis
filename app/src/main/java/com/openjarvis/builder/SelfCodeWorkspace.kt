@@ -131,10 +131,10 @@ class SelfCodeWorkspace(context: Context) {
 
     private fun appendAudit(message: String) {
         val stamp = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ", Locale.US).format(Date())
-        audit.appendText("$stamp $message\\n", Charsets.UTF_8)
+        audit.appendText("$stamp $message\n", Charsets.UTF_8)
         if (audit.length() > MAX_AUDIT_BYTES) {
             val tail = audit.readLines().takeLast(500)
-            audit.writeText(tail.joinToString("\\n", postfix = "\\n"), Charsets.UTF_8)
+            audit.writeText(tail.joinToString("\n", postfix = "\n"), Charsets.UTF_8)
         }
     }
 

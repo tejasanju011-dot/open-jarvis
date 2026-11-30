@@ -66,8 +66,18 @@ jobs:
           PROPOSAL_BRANCH: ${{ github.ref_name }}
           BASE_BRANCH: jarvis-self-evolution
           GH_REPO: ${{ github.repository }}
+          VERIFIED_SHA: ${{ github.sha }}
         shell: bash
         run: |
+          encoded_branch="${PROPOSAL_BRANCH//\//%2F}"
+          branch_head="$(gh api "repos/$GH_REPO/branches/$encoded_branch" --jq '.commit.sha')"
+          if [ "$branch_head" != "$VERIFIED_SHA" ]; then
+            echo "Proposal branch moved after verification; refusing to open a PR."
+            echo "Verified: $VERIFIED_SHA"
+            echo "Current:  $branch_head"
+            exit 1
+          fi
+
           existing_pr="$(gh pr list --repo "$GH_REPO" --head "$PROPOSAL_BRANCH" --base "$BASE_BRANCH" --state open --json number --jq '.[0].number // empty')"
           if [ -n "$existing_pr" ]; then
             echo "Reusing existing pull request #$existing_pr"
