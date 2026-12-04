@@ -21,6 +21,7 @@
     {"action": "wait_for", "text": "Home", "timeout_ms": 4000},
     {"action": "tap", "text": "Search"},
     {"action": "type", "value": "{query}"},
+    {"action": "press_enter"},
     {"action": "tap_first_result"}
   ],
   "successVerification": "Video starts playing",
