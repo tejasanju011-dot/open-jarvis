@@ -52,6 +52,14 @@ fun LauncherHomeScreen(
     var apps by remember { mutableStateOf<List<LauncherApp>>(emptyList()) }
     var showDrawer by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
+    var currentTimeMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            currentTimeMillis = System.currentTimeMillis()
+            delay(1_000L)
+        }
+    }
 
     LaunchedEffect(Unit) {
         val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -84,12 +92,12 @@ fun LauncherHomeScreen(
         ) {
             Spacer(Modifier.height(30.dp))
             Text(
-                text = SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date()),
+                text = SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(Date(currentTimeMillis)),
                 color = VoidColor.TextSecondary,
                 style = MaterialTheme.typography.titleMedium
             )
             Text(
-                text = SimpleDateFormat("h:mm", Locale.getDefault()).format(Date()),
+                text = SimpleDateFormat("h:mm", Locale.getDefault()).format(Date(currentTimeMillis)),
                 color = VoidColor.TextPrimary,
                 style = MaterialTheme.typography.displayLarge,
                 fontWeight = FontWeight.Light
