@@ -24,6 +24,8 @@ data class Action(
         const val TAP = "tap"
         const val TAP_COORDS = "tap_coords"
         const val TYPE = "type"
+        const val PRESS_ENTER = "press_enter"
+        const val TAP_FIRST_RESULT = "tap_first_result"
         const val CLEAR_TYPE = "clear_type"
         const val LONG_PRESS = "long_press"
         const val SWIPE = "swipe"
