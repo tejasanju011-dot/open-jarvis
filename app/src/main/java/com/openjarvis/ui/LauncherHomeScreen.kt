@@ -33,6 +33,7 @@ import com.openjarvis.ui.theme.VoidColor
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 private data class LauncherApp(
     val label: String,
