@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import com.openjarvis.ui.theme.VoidColor
 import java.text.SimpleDateFormat
@@ -112,7 +113,7 @@ fun LauncherHomeScreen(
                                 tint = VoidColor.Cyan, modifier = Modifier.size(48.dp))
                             Spacer(Modifier.height(8.dp))
                             Text("TALK TO ME", color = VoidColor.TextPrimary,
-                                style = MaterialTheme.typography.labelMedium, letterSpacing = androidx.compose.ui.unit.TextUnit(2f, androidx.compose.ui.unit.TextUnitType.Sp))
+                                style = MaterialTheme.typography.labelMedium, letterSpacing = 2.sp)
                         }
                     }
                 }
