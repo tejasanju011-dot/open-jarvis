@@ -10,7 +10,7 @@ object LLMResponseValidator {
     // Accepting unimplemented actions creates plans that pass validation and then fail at runtime.
     private val knownActions = setOf(
         "open_app", "tap", "type", "press_back", "press_home",
-        "press_recents", "ai_prompt", "extract_text", "error"
+        "press_recents", "press_enter", "tap_first_result", "ai_prompt", "extract_text", "error"
     )
     
     fun validate(rawResponse: String): ValidationResult {

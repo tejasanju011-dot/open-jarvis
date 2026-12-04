@@ -391,6 +391,80 @@ class JarvisAccessibilityService : AccessibilityService() {
         return firstEditable
     }
 
+    /** Submit the active app's focused input using its IME action. */
+    fun pressImeEnter(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        try {
+            val pkg = root.packageName?.toString()
+            val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+            try {
+                if (!focused.isEditable || !focused.isEnabled || !focused.isVisibleToUser) return false
+                val submitted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    focused.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+                } else false
+                android.util.Log.i("OpenJarvis", "IME submit dispatched=$submitted package=$pkg")
+                return submitted
+            } finally {
+                focused.recycle()
+            }
+        } finally {
+            root.recycle()
+        }
+    }
+
+    /**
+     * Select the first YouTube video card only. Requires YouTube to be the foreground
+     * package and a video-title node exposed by its accessibility hierarchy.
+     */
+    fun tapFirstYouTubeResult(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        if (root.packageName?.toString() != "com.google.android.youtube") {
+            root.recycle()
+            android.util.Log.w("OpenJarvis", "Refusing first-result tap outside YouTube")
+            return false
+        }
+        val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(AccessibilityNodeInfo.obtain(root))
+        root.recycle()
+        try {
+            while (queue.isNotEmpty()) {
+                val node = queue.removeFirst()
+                val viewId = node.viewIdResourceName.orEmpty().lowercase()
+                val isVideoTitle = viewId.endsWith("video_title") ||
+                    viewId.contains(":id/video_title") ||
+                    viewId.endsWith("video_item_title")
+                if (isVideoTitle && node.isVisibleToUser && node.isEnabled) {
+                    var candidate: AccessibilityNodeInfo? = AccessibilityNodeInfo.obtain(node)
+                    try {
+                        repeat(6) {
+                            val current = candidate ?: return@repeat
+                            if (current.isVisibleToUser && current.isEnabled && current.isClickable &&
+                                current.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                            ) {
+                                android.util.Log.i("OpenJarvis", "First YouTube result clicked via $viewId")
+                                return true
+                            }
+                            val parent = current.parent
+                            current.recycle()
+                            candidate = parent
+                        }
+                    } finally {
+                        candidate?.recycle()
+                    }
+                }
+                for (i in 0 until node.childCount) {
+                    node.getChild(i)?.let(queue::addLast)
+                }
+                node.recycle()
+            }
+        } finally {
+            queue.forEach { it.recycle() }
+            queue.clear()
+        }
+        android.util.Log.w("OpenJarvis", "No accessible YouTube video-title result was found")
+        return false
+    }
+
     /** Returns the package reported by the active accessibility window, if available. */
     fun foregroundPackageName(): String? {
         val root = rootInActiveWindow ?: return null

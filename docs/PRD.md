@@ -8,6 +8,8 @@ Open Jarvis
 
 An open-source, lightweight Android AI agent that lets any user control their Android device using voice or text commands. No root. No subscriptions. Pluggable with any LLM API (Groq, Gemini, OpenRouter, Ollama, LM Studio, Anthropic, OpenAI, or any OpenAI-compatible endpoint). Powered by Graphify for graph-based persistent memory.
 
+> **Current approved product direction:** Jarvis is an adaptive, voice-first personal AI companion and replacement Android Home launcher, with English and Telugu support including natural code-switching. See [Adaptive Bilingual Voice Product Direction](PRODUCT_DIRECTION_ADAPTIVE_BILINGUAL_VOICE.md) for personality, launcher, language, privacy, safety and delivery requirements.
+
 ## 3. Target Device
 
 - Android 8.0+ (minSDK 26)
