@@ -25,7 +25,7 @@ class GitHubSourceReader {
             val encodedPath = path.split("/").joinToString("/") { segment ->
                 java.net.URLEncoder.encode(segment, "UTF-8").replace("+", "%20")
             }
-            val url = "https://api.github.com/repos/tejasanju011-dot/open-jarvis/contents/$encodedPath?ref=jarvis-repair"
+            val url = "https://api.github.com/repos/tejasanju011-dot/open-jarvis/contents/$encodedPath?ref=jarvis-self-evolution"
             val request = Request.Builder()
                 .url(url)
                 .header("Accept", "application/vnd.github+json")
@@ -72,7 +72,7 @@ class GitHubSourceReader {
         private val BLOCKED_PARTS = listOf(
             "manifest", "build.gradle", "settings.gradle", "gradle.properties",
             "local.properties", "proguard", "keystore", "secret", "credential",
-            "apikey", "api_key", "token", "permission", "accessibility"
+            "apikey", "api_key", "token", "permission"
         )
     }
 }
