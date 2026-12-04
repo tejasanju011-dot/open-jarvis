@@ -248,31 +248,99 @@ class JarvisAccessibilityService : AccessibilityService() {
     }
 
     fun typeText(text: String): Boolean {
-        val roots = obtainWindowRoots()
+        if (text.isEmpty()) return false
+
+        // Never type into an arbitrary editable field from another app/window.
+        // Start with the active foreground window and prioritize its input focus.
+        val activeRoot = rootInActiveWindow
+        if (activeRoot == null) {
+            android.util.Log.w("OpenJarvis", "Text entry failed: no active accessibility window")
+            return false
+        }
+
+        val foregroundPackage = activeRoot.packageName?.toString()
         try {
-            for (root in roots) {
-                val editable = findEditableNode(root) ?: continue
+            val focused = try {
+                activeRoot.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            } catch (error: Exception) {
+                android.util.Log.w("OpenJarvis", "Could not inspect focused input node", error)
+                null
+            }
+            if (focused != null) {
                 try {
-                    editable.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-                    val arguments = Bundle().apply {
-                        putCharSequence(
-                            AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
-                            text
-                        )
+                    if (focused.isEditable && focused.isEnabled && focused.isVisibleToUser &&
+                        setTextOnNode(focused, text)
+                    ) {
+                        android.util.Log.d("OpenJarvis", "Text entered into focused field in $foregroundPackage")
+                        return true
                     }
-                    if (editable.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)) {
-                        android.util.Log.d("OpenJarvis", "Text entered using accessibility set-text")
+                } finally {
+                    focused.recycle()
+                }
+            }
+
+            val editable = findEditableNode(activeRoot)
+            if (editable != null) {
+                try {
+                    if (setTextOnNode(editable, text)) {
+                        android.util.Log.d("OpenJarvis", "Text entered into foreground editable field in $foregroundPackage")
                         return true
                     }
                 } finally {
                     editable.recycle()
                 }
             }
-            android.util.Log.w("OpenJarvis", "No editable accessibility field accepted text")
-            return false
+        } finally {
+            activeRoot.recycle()
+        }
+
+        // Some apps expose the foreground input in an interactive window rather
+        // than rootInActiveWindow. Restrict fallback candidates to the same app.
+        val roots = obtainWindowRoots()
+        try {
+            for (root in roots) {
+                if (root.packageName?.toString() != foregroundPackage) continue
+                val editable = findEditableNode(root) ?: continue
+                try {
+                    if (setTextOnNode(editable, text)) {
+                        android.util.Log.d("OpenJarvis", "Text entered through foreground interactive window")
+                        return true
+                    }
+                } finally {
+                    editable.recycle()
+                }
+            }
         } finally {
             roots.forEach { it.recycle() }
         }
+
+        android.util.Log.w(
+            "OpenJarvis",
+            "Text entry failed: no visible, enabled editable node accepted ACTION_SET_TEXT in foreground package=$foregroundPackage"
+        )
+        return false
+    }
+
+    private fun setTextOnNode(node: AccessibilityNodeInfo, text: String): Boolean {
+        if (!node.isEditable || !node.isEnabled || !node.isVisibleToUser) return false
+        val arguments = Bundle().apply {
+            putCharSequence(
+                AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
+                text
+            )
+        }
+
+        // First attempt targets the focused node; the second refreshes stale
+        // accessibility metadata before retrying the same foreground node.
+        node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        if (node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)) return true
+
+        val refreshed = runCatching { node.refresh() }.getOrDefault(false)
+        if (refreshed && node.isEditable && node.isEnabled && node.isVisibleToUser) {
+            node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            if (node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments)) return true
+        }
+        return false
     }
 
     /** Confirms that an editable field exposes the text Jarvis just entered. */
@@ -300,20 +368,27 @@ class JarvisAccessibilityService : AccessibilityService() {
     private fun findEditableNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         queue.add(AccessibilityNodeInfo.obtain(root))
+        var firstEditable: AccessibilityNodeInfo? = null
         while (queue.isNotEmpty()) {
             val node = queue.removeFirst()
             if (node.isEditable && node.isEnabled && node.isVisibleToUser) {
-                val result = AccessibilityNodeInfo.obtain(node)
-                node.recycle()
-                queue.forEach { it.recycle() }
-                return result
+                if (node.isFocused) {
+                    val result = AccessibilityNodeInfo.obtain(node)
+                    node.recycle()
+                    firstEditable?.recycle()
+                    queue.forEach { it.recycle() }
+                    return result
+                }
+                if (firstEditable == null) {
+                    firstEditable = AccessibilityNodeInfo.obtain(node)
+                }
             }
             for (i in 0 until node.childCount) {
                 node.getChild(i)?.let { queue.add(it) }
             }
             node.recycle()
         }
-        return null
+        return firstEditable
     }
 
     /** Returns the package reported by the active accessibility window, if available. */
