@@ -31,14 +31,14 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             OpenJarvisTheme {
-                var showAssistant by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-                if (showAssistant) {
-                    CommandScreen(agentCore = agentCore, onBack = { showAssistant = false })
+                val showAssistant = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                if (showAssistant.value) {
+                    CommandScreen(agentCore = agentCore, onBack = { showAssistant.value = false })
                 } else {
                     LauncherHomeScreen(
-                        onOpenAssistant = { showAssistant = true },
+                        onOpenAssistant = { showAssistant.value = true },
                         onOpenSettings = { startActivity(Intent(this, SettingsActivity::class.java)) },
-                        onOpenTasks = { showAssistant = true },
+                        onOpenTasks = { showAssistant.value = true },
                         modifier = Modifier.fillMaxSize()
                     )
                 }
