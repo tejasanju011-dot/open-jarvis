@@ -564,6 +564,27 @@ ${sourceCode.take(120000)}
                     )
                 }
 
+                Action.PRESS_ENTER -> {
+                    if (service?.pressImeEnter() != true) {
+                        _state.value = AgentState.Error("Could not submit the active search field.")
+                        return
+                    }
+                    delay(1200)
+                }
+
+                Action.TAP_FIRST_RESULT -> {
+                    if (service == null || service.foregroundPackageName() != "com.google.android.youtube") {
+                        _state.value = AgentState.Error("First-result selection is allowed only while YouTube is foregrounded.")
+                        return
+                    }
+                    delay(900)
+                    if (!service.tapFirstYouTubeResult()) {
+                        _state.value = AgentState.Error("YouTube did not expose a safe first video result to select.")
+                        return
+                    }
+                    delay(1500)
+                }
+
                 Action.TAP -> {
                     if (service == null) {
                         _state.value = AgentState.Error(
