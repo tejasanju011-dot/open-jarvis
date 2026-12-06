@@ -40,6 +40,21 @@ class AndroidTTSEngine(private val context: Context) {
         
         if (clean.isBlank()) return
         
+        // Select Telugu speech when the response contains Telugu script.
+        // Voice availability depends on the Android TTS engine and installed voice data.
+        val requestedLocale = if (clean.any { it in '\u0C00'..'\u0C7F' }) {
+            Locale.forLanguageTag("te-IN")
+        } else {
+            Locale.US
+        }
+        val requestedLanguage = tts?.isLanguageAvailable(requestedLocale) ?: TextToSpeech.LANG_NOT_SUPPORTED
+        val fallbackLocale = Locale.forLanguageTag("en-IN")
+        val fallbackLanguage = tts?.isLanguageAvailable(fallbackLocale) ?: TextToSpeech.LANG_NOT_SUPPORTED
+        when {
+            requestedLanguage >= TextToSpeech.LANG_AVAILABLE -> tts?.language = requestedLocale
+            fallbackLanguage >= TextToSpeech.LANG_AVAILABLE -> tts?.language = fallbackLocale
+            else -> tts?.language = Locale.US
+        }
         val utteranceId = "jarvis_${UUID.randomUUID()}"
         tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
     }
