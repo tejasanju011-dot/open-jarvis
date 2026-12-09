@@ -9,6 +9,10 @@ on:
       - jarvis/phase2-action-safety-20261130
       - jarvis/phase3-device-validation-20261130
       - jarvis/phase4-local-command-interpreter-20261130
+      - jarvis/complete-launcher-build
+  pull_request:
+    branches:
+      - jarvis-self-evolution
   workflow_dispatch:
 
 permissions:
