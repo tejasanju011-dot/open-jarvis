@@ -1,7 +1,11 @@
 package com.openjarvis.ui
 
+import android.Manifest
 import android.content.Intent
 import android.content.pm.ResolveInfo
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,8 +32,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
+import com.openjarvis.agent.AgentCore
+import com.openjarvis.agent.AgentState
 import com.openjarvis.ui.theme.VoidColor
+import com.openjarvis.voice.VoiceManager
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -44,16 +52,57 @@ private data class LauncherApp(
 
 @Composable
 fun LauncherHomeScreen(
+    agentCore: AgentCore,
     onOpenAssistant: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenTasks: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val voiceManager = remember(context) { VoiceManager(context.applicationContext) }
+    val voiceState by voiceManager.state.collectAsState()
+    val agentState by agentCore.state.collectAsState()
     var apps by remember { mutableStateOf<List<LauncherApp>>(emptyList()) }
     var showDrawer by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
+    var command by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("Your assistant is ready.") }
     var currentTimeMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var awaitingVoiceResult by remember { mutableStateOf(false) }
+    var voiceTaskStarted by remember { mutableStateOf(false) }
+
+    val microphonePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            voiceManager.setVoiceEnabled(true)
+            status = "Listening… speak your command."
+            voiceManager.startListening()
+        } else {
+            status = "Microphone permission is needed for voice commands."
+        }
+    }
+
+    fun startVoiceInput() {
+        val permission = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
+        if (permission == PackageManager.PERMISSION_GRANTED) {
+            voiceManager.setVoiceEnabled(true)
+            status = "Listening… speak your command."
+            voiceManager.startListening()
+        } else {
+            microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    fun submitCommand(text: String, speakResult: Boolean) {
+        val clean = text.trim()
+        if (clean.isEmpty() || agentState is AgentState.Running) return
+        command = ""
+        status = "Jarvis is working…"
+        awaitingVoiceResult = speakResult
+        voiceTaskStarted = false
+        agentCore.executeTask(clean)
+    }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -79,13 +128,57 @@ fun LauncherHomeScreen(
             .sortedBy { it.label.lowercase(Locale.getDefault()) }
     }
 
+    LaunchedEffect(voiceState) {
+        when (val state = voiceState) {
+            is VoiceManager.VoiceState.Result -> {
+                if (state.text.isNotBlank() && agentState !is AgentState.Running) {
+                    status = "You said: ${state.text}"
+                    submitCommand(state.text, speakResult = true)
+                }
+                voiceManager.resetState()
+            }
+            is VoiceManager.VoiceState.Error -> status = state.message
+            VoiceManager.VoiceState.Recording -> status = "Listening…"
+            VoiceManager.VoiceState.Transcribing -> status = "Understanding your command…"
+            VoiceManager.VoiceState.Idle -> Unit
+        }
+    }
+
+    LaunchedEffect(agentState, awaitingVoiceResult, voiceTaskStarted) {
+        when (val state = agentState) {
+            is AgentState.Running -> {
+                status = "Jarvis is working…"
+                if (awaitingVoiceResult) voiceTaskStarted = true
+            }
+            is AgentState.Done -> {
+                status = state.result
+                if (awaitingVoiceResult && voiceTaskStarted) {
+                    voiceManager.speak(state.result)
+                    awaitingVoiceResult = false
+                    voiceTaskStarted = false
+                }
+            }
+            is AgentState.Error -> {
+                status = "I couldn't complete that. ${state.message}"
+                if (awaitingVoiceResult && voiceTaskStarted) {
+                    voiceManager.speak(status)
+                    awaitingVoiceResult = false
+                    voiceTaskStarted = false
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    DisposableEffect(voiceManager) {
+        onDispose { voiceManager.release() }
+    }
+
     val visibleApps = remember(apps, search) {
         apps.filter { it.label.contains(search, ignoreCase = true) }
     }
 
-    Box(
-        modifier = modifier.fillMaxSize().background(VoidColor.Void950)
-    ) {
+    Box(modifier = modifier.fillMaxSize().background(VoidColor.Void950)) {
         Column(
             modifier = Modifier.fillMaxSize().statusBarsPadding()
                 .navigationBarsPadding().padding(horizontal = 22.dp),
@@ -107,10 +200,11 @@ fun LauncherHomeScreen(
 
             if (!showDrawer) {
                 Text("J.A.R.V.I.S", color = VoidColor.Cyan,
-                    style = MaterialTheme.typography.labelLarge, letterSpacing = MaterialTheme.typography.labelLarge.letterSpacing)
+                    style = MaterialTheme.typography.labelLarge,
+                    letterSpacing = MaterialTheme.typography.labelLarge.letterSpacing)
                 Spacer(Modifier.height(12.dp))
                 Surface(
-                    modifier = Modifier.size(176.dp).clickable { onOpenAssistant() },
+                    modifier = Modifier.size(176.dp).clickable { startVoiceInput() },
                     shape = CircleShape,
                     color = VoidColor.Void800,
                     border = androidx.compose.foundation.BorderStroke(1.dp, VoidColor.Cyan.copy(alpha = 0.65f)),
@@ -126,9 +220,32 @@ fun LauncherHomeScreen(
                         }
                     }
                 }
-                Spacer(Modifier.height(26.dp))
-                Text("Your assistant is ready.", color = VoidColor.TextSecondary,
-                    style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    status,
+                    color = if (agentState is AgentState.Error) MaterialTheme.colorScheme.error else VoidColor.TextSecondary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 3
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = command,
+                    onValueChange = { command = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("Ask Jarvis anything…") },
+                    trailingIcon = {
+                        TextButton(
+                            enabled = command.isNotBlank() && agentState !is AgentState.Running,
+                            onClick = { submitCommand(command, speakResult = false) }
+                        ) { Text("Send") }
+                    }
+                )
+                Spacer(Modifier.height(12.dp))
+                if (agentState is AgentState.Running) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = VoidColor.Cyan, strokeWidth = 2.dp)
+                }
                 Spacer(Modifier.weight(1f))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -182,7 +299,9 @@ fun LauncherHomeScreen(
 @Composable
 private fun AppShortcut(app: LauncherApp) {
     val context = LocalContext.current
-    val iconBitmap = remember(app.packageName) { runCatching { app.icon.toBitmap(96, 96).asImageBitmap() }.getOrNull() }
+    val iconBitmap = remember(app.packageName) {
+        runCatching { app.icon.toBitmap(96, 96).asImageBitmap() }.getOrNull()
+    }
     Column(
         modifier = Modifier.width(72.dp).clickable {
             val launch = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
