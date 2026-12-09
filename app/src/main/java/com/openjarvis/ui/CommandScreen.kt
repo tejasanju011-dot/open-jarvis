@@ -52,6 +52,8 @@ fun CommandScreen(
     val voiceManager = remember(context) { VoiceManager(context.applicationContext) }
     val voiceState by voiceManager.state.collectAsState()
     var voiceMessage by remember { mutableStateOf("") }
+    var speakNextAgentResult by remember { mutableStateOf(false) }
+    var voiceTaskStarted by remember { mutableStateOf(false) }
     var supportBundle by remember { mutableStateOf<String?>(null) }
     var wakeWordEnabled by remember { mutableStateOf(false) }
     val wakeWordPermissionLauncher = rememberLauncherForActivityResult(
@@ -91,6 +93,8 @@ fun CommandScreen(
                     lastCommand = recognizedCommand
                     command = ""
                     voiceMessage = "Command recognized. Jarvis is executing…"
+                    speakNextAgentResult = true
+                    voiceTaskStarted = false
                     agentCore.executeTask(recognizedCommand)
                 } else if (recognizedCommand.isNotBlank()) {
                     command = recognizedCommand
@@ -103,6 +107,25 @@ fun CommandScreen(
             VoiceManager.VoiceState.Recording -> voiceMessage = "Listening…"
             VoiceManager.VoiceState.Transcribing -> voiceMessage = "Transcribing…"
             VoiceManager.VoiceState.Idle -> Unit
+        }
+    }
+
+    LaunchedEffect(agentState, speakNextAgentResult, voiceTaskStarted) {
+        if (speakNextAgentResult) {
+            when (val state = agentState) {
+                is AgentState.Running -> voiceTaskStarted = true
+                is AgentState.Done -> if (voiceTaskStarted) {
+                    voiceManager.speak(state.result)
+                    speakNextAgentResult = false
+                    voiceTaskStarted = false
+                }
+                is AgentState.Error -> if (voiceTaskStarted) {
+                    voiceManager.speak("I couldn't complete that. ${state.message}")
+                    speakNextAgentResult = false
+                    voiceTaskStarted = false
+                }
+                else -> Unit
+            }
         }
     }
 

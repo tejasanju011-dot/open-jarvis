@@ -74,6 +74,8 @@ type → {"action":"type","value":"text to type"}
 press_back → {"action":"press_back"}
 press_home → {"action":"press_home"}
 press_recents → {"action":"press_recents"}
+press_enter → {"action":"press_enter"} (submit the focused search field)
+tap_first_result → {"action":"tap_first_result"} (YouTube only; select first accessible video-title card)
 ai_prompt → {"action":"ai_prompt","package":"com.openai.chatgpt","prompt":"prompt","outputKey":"result"}
 extract_text → {"action":"extract_text","outputKey":"page_text"}
 error → {"action":"error","message":"reason"}
@@ -562,6 +564,27 @@ ${sourceCode.take(120000)}
                         packageName,
                         action.label ?: packageName
                     )
+                }
+
+                Action.PRESS_ENTER -> {
+                    if (service?.pressImeEnter() != true) {
+                        _state.value = AgentState.Error("Could not submit the active search field.")
+                        return
+                    }
+                    delay(1200)
+                }
+
+                Action.TAP_FIRST_RESULT -> {
+                    if (service == null || service.foregroundPackageName() != "com.google.android.youtube") {
+                        _state.value = AgentState.Error("First-result selection is allowed only while YouTube is foregrounded.")
+                        return
+                    }
+                    delay(900)
+                    if (!service.tapFirstYouTubeResult()) {
+                        _state.value = AgentState.Error("YouTube did not expose a safe first video result to select.")
+                        return
+                    }
+                    delay(1500)
                 }
 
                 Action.TAP -> {
