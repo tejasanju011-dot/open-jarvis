@@ -75,12 +75,10 @@ jobs:
           restore-keys: |
             gradle-${{ runner.os }}-
 
-      - name: Run unit tests
+      - name: Run Jarvis automated Android build checks
         run: |
-          echo "::notice title=Jarvis Test Lab::Starting unit tests"
           chmod +x gradlew
-          ./gradlew --no-daemon --console=plain testDebugUnitTest
-          echo "::notice title=Jarvis Test Lab::Unit tests passed"
+          bash scripts/jarvis-android-check.sh build
 
       # Build a lower-version APK with the same signing key to test a real in-emulator upgrade.
       - name: Build previous-version APK for upgrade test
@@ -216,7 +214,7 @@ jobs:
           echo "::notice title=Jarvis Test Lab::Starting Jarvis instrumentation tests"
           adb -s emulator-5554 exec-out screencap -p > app/build/reports/jarvis-test-lab/emulator-before.png || true
           set +e
-          ./gradlew --no-daemon --console=plain connectedDebugAndroidTest
+          bash scripts/jarvis-android-check.sh device
           TEST_EXIT=$?
           set -e
           if [ "$TEST_EXIT" -eq 0 ]; then
@@ -259,6 +257,7 @@ jobs:
             app/build/reports/androidTests/connected/
             app/build/outputs/androidTest-results/connected/
             app/build/reports/jarvis-test-lab/
+            app/build/reports/jarvis-diagnostics/
             app/build/upgrade-test/*.apk
           if-no-files-found: warn
           retention-days: 30
