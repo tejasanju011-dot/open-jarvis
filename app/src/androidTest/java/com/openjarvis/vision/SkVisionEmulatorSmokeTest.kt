@@ -58,6 +58,11 @@ class SkVisionEmulatorSmokeTest {
                 document.querySelector('.gaze-reticle.left').style.left !== ''
             """.trimIndent())
             assertTrue("Pose bridge must update the gaze reticle", poseMovesReticle == "true")
+
+            // Capture the actual VR Activity while it is still on screen for the CI artifact.
+            instrumentation.uiAutomation
+                .executeShellCommand("screencap -p /sdcard/sk-vision-emulator.png")
+                .close()
         } finally {
             instrumentation.runOnMainSync { activity.finish() }
         }
