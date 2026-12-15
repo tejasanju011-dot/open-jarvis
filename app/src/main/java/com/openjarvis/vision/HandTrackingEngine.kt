@@ -25,6 +25,7 @@ class HandTrackingEngine(context: Context) : AutoCloseable {
         .callTimeout(90, TimeUnit.SECONDS)
         .build()
     @Volatile private var landmarker: HandLandmarker? = null
+    private var lastVideoTimestampMs = 0L
 
     @Synchronized
     private fun getLandmarker(): HandLandmarker {
@@ -73,7 +74,9 @@ class HandTrackingEngine(context: Context) : AutoCloseable {
 
     @Synchronized
     fun detect(bitmap: Bitmap): String {
-        val result = getLandmarker().detectForVideo(BitmapImageBuilder(bitmap).build(), android.os.SystemClock.elapsedRealtime())
+        val timestamp = android.os.SystemClock.elapsedRealtime().coerceAtLeast(lastVideoTimestampMs + 1L)
+        lastVideoTimestampMs = timestamp
+        val result = getLandmarker().detectForVideo(BitmapImageBuilder(bitmap).build(), timestamp)
         val hands = JSONArray()
         result.landmarks().forEachIndexed { handIndex, landmarks ->
             val points = JSONArray()
