@@ -58,6 +58,18 @@ class WebPanelActivity : Activity() {
         }
         toolbar.addView(address)
         toolbar.addView(Button(this).apply {
+            text = "Back"
+            setOnClickListener { panels.forEach { if (it.canGoBack()) it.goBack() } }
+        })
+        toolbar.addView(Button(this).apply {
+            text = "Forward"
+            setOnClickListener { panels.forEach { if (it.canGoForward()) it.goForward() } }
+        })
+        toolbar.addView(Button(this).apply {
+            text = "Reload"
+            setOnClickListener { panels.forEach { it.reload() } }
+        })
+        toolbar.addView(Button(this).apply {
             text = "Go"
             setOnClickListener {
                 val url = validatedUrl(address.text.toString())
@@ -104,6 +116,14 @@ class WebPanelActivity : Activity() {
 
     private fun loadBoth(url: String) {
         panels.forEach { it.loadUrl(url) }
+    }
+
+    @Deprecated("Use OnBackPressedDispatcher in a future cleanup")
+    override fun onBackPressed() {
+        val navigated = panels.any { panel ->
+            if (panel.canGoBack()) { panel.goBack(); true } else false
+        }
+        if (!navigated) super.onBackPressed()
     }
 
     override fun onDestroy() {
