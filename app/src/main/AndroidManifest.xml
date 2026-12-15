@@ -49,6 +49,13 @@
             android:theme="@android:style/Theme.Material.Light.NoActionBar.Fullscreen" />
 
         <activity
+            android:name=".vision.WebPanelActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar.Fullscreen" />
+
+        <activity
             android:name=".ui.SettingsActivity"
             android:exported="false"
             android:parentActivityName=".MainActivity"
