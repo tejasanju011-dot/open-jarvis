@@ -192,17 +192,16 @@ async function startCamera(){
   const devices=await navigator.mediaDevices.enumerateDevices();
   const cameras=devices.filter(device=>device.kind==='videoinput');
   const backCameras=cameras.filter(device=>/back|rear|environment/i.test(device.label));
-  const standardRear=backCameras.find(device=>!/ultra.?wide|0[.,]6|macro|telephoto|telephoto/i.test(device.label))
-    || backCameras[0]
-    || cameras[0];
-  if(!standardRear)throw new Error('No rear camera was found.');
+  const clearlyStandardRear=backCameras.filter(device=>!/ultra.?wide|0[.,]6|macro|telephoto|telephoto/i.test(device.label));
+  const standardRear=clearlyStandardRear.length===1?clearlyStandardRear[0]:null;
+  if(!standardRear)throw new Error('Could not identify exactly one standard rear 1× camera from Android camera labels. No camera was selected to avoid accidentally using the 0.6× lens.');
   const stream=await navigator.mediaDevices.getUserMedia({
    video:{deviceId:{exact:standardRear.deviceId},width:{ideal:1280},height:{ideal:720}},
    audio:false
   });
   $('camera').srcObject=stream;
   $('camera').style.opacity='.72';
-  $('camHint').textContent='Rear camera active · standard 1× selection. Ultrawide is not requested. Actual lens selection depends on Android camera reporting.';
+  $('camHint').textContent='Rear camera active · standard 1× selection. Ultrawide is not requested. Camera labels must identify one unambiguous standard rear lens; otherwise selection is refused.';
  }catch(e){
   stopCamera();
   $('camHint').textContent='1× rear camera unavailable: '+(e.name||'CameraError')+' · '+e.message;
