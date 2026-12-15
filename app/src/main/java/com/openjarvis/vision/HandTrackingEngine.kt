@@ -35,7 +35,7 @@ class HandTrackingEngine(context: Context) : AutoCloseable {
             .build()
         val options = HandLandmarker.HandLandmarkerOptions.builder()
             .setBaseOptions(baseOptions)
-            .setRunningMode(RunningMode.IMAGE)
+            .setRunningMode(RunningMode.VIDEO)
             .setNumHands(2)
             .build()
         return HandLandmarker.createFromOptions(appContext, options).also { landmarker = it }
@@ -73,7 +73,7 @@ class HandTrackingEngine(context: Context) : AutoCloseable {
 
     @Synchronized
     fun detect(bitmap: Bitmap): String {
-        val result = getLandmarker().detect(BitmapImageBuilder(bitmap).build())
+        val result = getLandmarker().detectForVideo(BitmapImageBuilder(bitmap).build(), android.os.SystemClock.elapsedRealtime())
         val hands = JSONArray()
         result.landmarks().forEachIndexed { handIndex, landmarks ->
             val points = JSONArray()
