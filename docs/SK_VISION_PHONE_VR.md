@@ -41,3 +41,11 @@ Inspired by the public MIT-licensed [Sudhakaran7/SK-Vision](https://github.com/S
 - App launch is an explicit user tap.
 - Do not request accessibility permission solely to bypass Android app sandboxing.
 - Do not attempt to bypass DRM, FLAG_SECURE, banking-app protections, or OS permission prompts.
+
+
+## Coordinated completion pass
+- Hand landmark inference now runs on a dedicated single-thread executor instead of blocking the JavaScript bridge while the model downloads and inference runs. Bitmap cleanup is guaranteed, and new requests are rejected cleanly during shutdown.
+- MediaPipe video timestamps are made strictly monotonic.
+- Stable thumb-index pinch detection now uses consecutive-frame confirmation and a cooldown. A pinch can activate the currently gaze-focused control; a hand cursor is shown while tracking.
+- The MediaProjection foreground notification now exposes a direct Stop sharing action, and stopping capture clears the retained screen frame.
+- Platform limitations remain explicit: ordinary Android apps cannot embed arbitrary third-party native app surfaces as movable windows; MediaProjection cannot reliably stream another foreground app into SK Vision while SK Vision itself is foreground; true 6DoF and reconstructed stereoscopic 3D need a separately validated rendering/tracking pipeline and supported hardware. These are not claimed as completed.
