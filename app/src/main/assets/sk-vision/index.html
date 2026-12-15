@@ -286,6 +286,9 @@ function updateGaze(){
  }
 }
 setInterval(updateGaze,50);
+window.skSensorStatus=(message)=>{
+ ['statusL','statusR'].forEach(id=>{const el=$(id);if(el)el.textContent=String(message||'Sensor status unavailable');});
+};
 window.skSetPose=(yaw,pitch,roll)=>{
  headCursor.x=Math.max(0,Math.min(1,.5+yaw/100));headCursor.y=Math.max(0,Math.min(1,.5-pitch/100));
  document.querySelectorAll('.gaze-reticle.left').forEach(el=>{el.style.left=(25+(headCursor.x-.5)*22)+'%';el.style.top=(50+(headCursor.y-.5)*32)+'%';});
