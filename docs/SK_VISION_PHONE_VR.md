@@ -16,7 +16,7 @@ A phone inserted into a completely passive, offline Shinecon stereoscopic VR vie
 - Draggable, resizable local workspace cards with pointer-based controls.
 - Head-directed gaze cursor that moves with yaw/pitch and includes a dwell progress indicator.
 - User-consented Android MediaProjection foreground service. It samples the screen while sharing is active and displays the latest captured frame when SK Vision resumes; this is a preview/snapshot bridge, not live third-party app virtualization.
-- Optional MediaPipe Hand Landmarker inference on rear-camera frames, with a one-time model download into app-private storage and subsequent on-device processing. Tracking is user-started and runs at a low sampling rate.
+- Optional MediaPipe Hand Landmarker inference on rear-camera frames, with a one-time model download into app-private storage and subsequent on-device processing. Video-mode tracking is user-started and runs at a low sampling rate; a basic thumb-index pinch state is reported but does not yet trigger UI actions.
 - Isolated dual-eye web workspace with two separate WebViews. Remote content has JavaScript enabled for normal site behavior but receives no privileged Jarvis JavaScript bridge; only HTTP(S) navigation is accepted.
 - Safe external-browser handoff for web links; remote pages are deliberately not loaded into the privileged WebView.
 
@@ -29,7 +29,7 @@ The stereo shell currently duplicates a 2D UI with a small eye offset; it is not
 1. **Phone VR shell (this branch):** Activity, local secure WebView assets, stereo layout, orientation, camera permission, app discovery/launch handoff.
 2. **Real VR workspace:** independent web panels in isolated WebViews without the native bridge, per-eye projection geometry, focus/selection, touch/remote input, calibrated IPD/lens distortion and headset profile settings. The current workspace adds mirrored local notes and OCR output panels.
 3. **Native app access:** a consent-based MediaProjection capture preview is now integrated. A live in-VR stream, multi-panel browser management, and optional accessibility input remain future work. Keep user-visible consent, foreground service requirements, secure-window exclusions, and explicit privacy indicator. This is not equivalent to arbitrary per-app windows.
-4. **Vision:** camera-frame OCR and sampled MediaPipe hand landmarks are integrated. Validate model download, latency, heat, battery, hand visibility, and tracking stability on the target device. Gesture recognition and high-frame-rate tracking are not yet included. The dual-eye browser is a separate Activity with isolated WebViews, not movable in-place browser surfaces.
+4. **Vision:** camera-frame OCR and sampled MediaPipe hand landmarks are integrated. Validate model download, latency, heat, battery, hand visibility, and tracking stability on the target device. General gesture classification and high-frame-rate tracking are not yet included; only thumb-index pinch distance is derived from the 21-point hand landmarks. The dual-eye browser is a separate Activity with isolated WebViews, not movable in-place browser surfaces.
 5. **Testing:** emulator compile/UI tests, then physical Nord CE5 testing inside the actual viewer for lens alignment, camera clearance, thermal behavior, battery, sensor drift, and comfort.
 
 ## Reference project
