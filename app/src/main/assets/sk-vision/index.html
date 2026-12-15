@@ -89,6 +89,7 @@ function applyCalibration(){const eyes=document.querySelectorAll(".eye");eyes.fo
 function toggleCalibration(){$("calPanel").hidden=!$("calPanel").hidden;}
 function resetCalibration(){calibration={...calibrationDefaults};applyCalibration();}
 ["ipd","vertical","scale"].forEach(id=>$(id).addEventListener("input",()=>{calibration[id]=Number($(id).value);applyCalibration();}));
+applyCalibration();
 window.skSetPose=(yaw,pitch,roll)=>{
  const p=Math.max(-25,Math.min(25,pitch));const r=Math.max(-25,Math.min(25,roll));
  document.querySelectorAll('.scene').forEach((el,i)=>{const sign=i===0?1:-1;el.style.transform='translate3d('+(sign*(5+yaw*.025))+'px,'+(-p*.12)+'px,0) rotate('+(-r*.025)+'deg)';});
