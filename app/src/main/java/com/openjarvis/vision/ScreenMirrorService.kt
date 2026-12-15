@@ -123,13 +123,15 @@ class ScreenMirrorService : Service() {
     }
 
     private fun stopCapture() {
+        if (projection == null && virtualDisplay == null && reader == null) return
         virtualDisplay?.release()
         virtualDisplay = null
         reader?.setOnImageAvailableListener(null, null)
         reader?.close()
         reader = null
-        projection?.stop()
+        val activeProjection = projection
         projection = null
+        activeProjection?.stop()
         capturing.set(false)
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
