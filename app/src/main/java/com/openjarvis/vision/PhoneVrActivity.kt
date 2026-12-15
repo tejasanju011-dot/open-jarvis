@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -63,6 +64,13 @@ class PhoneVrActivity : Activity(), SensorEventListener {
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
                     assetLoader.shouldInterceptRequest(request.url)
+
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    val uri = request.url
+                    if (uri.host == "appassets.androidplatform.net") return false
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                    return true
+                }
             }
             webChromeClient = object : WebChromeClient() {
                 override fun onPermissionRequest(request: PermissionRequest) {
@@ -157,6 +165,17 @@ class PhoneVrActivity : Activity(), SensorEventListener {
             val launch = packageManager.getLaunchIntentForPackage(packageName) ?: return false
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             runOnUiThread { startActivity(launch) }
+            return true
+        }
+
+        @JavascriptInterface
+        fun openWeb(url: String): Boolean {
+            val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+            if (uri.scheme !in setOf("https", "http") || uri.host.isNullOrBlank()) return false
+            runOnUiThread {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                    .onFailure { Toast.makeText(this@PhoneVrActivity, "No browser can open this link.", Toast.LENGTH_SHORT).show() }
+            }
             return true
         }
 
