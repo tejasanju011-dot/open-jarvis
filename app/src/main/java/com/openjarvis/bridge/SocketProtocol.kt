@@ -5,6 +5,19 @@ package com.openjarvis.bridge
  */
 internal object SocketProtocol {
 
+    /** Reads at most maxLength characters, preventing unbounded line allocation. */
+    fun readBoundedLine(reader: java.io.Reader, maxLength: Int): String? {
+        require(maxLength > 0)
+        val result = StringBuilder(minOf(maxLength, 256))
+        while (true) {
+            val next = reader.read()
+            if (next == -1) return if (result.isEmpty()) null else result.toString()
+            if (next == '\\n'.code) return result.toString().trimEnd('\\r')
+            if (result.length >= maxLength) return null
+            result.append(next.toChar())
+        }
+    }
+
     fun parseRequest(line: String): Pair<String, String>? {
         return try {
             val json = org.json.JSONObject(line)
