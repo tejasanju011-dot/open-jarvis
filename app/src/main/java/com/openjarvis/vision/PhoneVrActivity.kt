@@ -291,6 +291,17 @@ class PhoneVrActivity : Activity(), SensorEventListener {
         }
 
         @JavascriptInterface
+        fun openWebPanel(url: String): Boolean {
+            val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+            if (uri.scheme !in setOf("https", "http") || uri.host.isNullOrBlank()) return false
+            runOnUiThread {
+                startActivity(Intent(this@PhoneVrActivity, WebPanelActivity::class.java)
+                    .putExtra(WebPanelActivity.EXTRA_URL, uri.toString()))
+            }
+            return true
+        }
+
+        @JavascriptInterface
         fun openWeb(url: String): Boolean {
             val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
             if (uri.scheme !in setOf("https", "http") || uri.host.isNullOrBlank()) return false
