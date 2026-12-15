@@ -45,7 +45,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
-            set -o pipefail
+            set -euo pipefail
             ./gradlew --no-daemon --console=plain connectedDebugAndroidTest
             mkdir -p emulator-lab-results
             adb logcat -d -v time > emulator-lab-results/logcat.txt
