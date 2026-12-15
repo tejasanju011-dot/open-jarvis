@@ -38,8 +38,7 @@ button.primary{background:#0e7490;border-color:#67e8f9}
   <div class="lens"><div class="brand"><span>OPENJARVIS · SK VISION</span><span>LEFT EYE</span></div><h1>Phone VR workspace</h1><p>Head-tracked stereo shell for a phone inserted into a basic VR viewer.</p><div class="apps" id="appsL"></div><div class="actions"><input id="urlL" placeholder="https://example.com"><button class="primary" onclick="openWeb('L')">Open web</button></div><div id="statusL">Starting sensors…</div></div>
  </div></section>
  <section class="eye"><div class="scene">
-  <div class="lens"><div class="brand"><span>JARVIS VISION</span><span>RIGHT EYE</span></div><h1>Visual assistant</h1><p>Camera passthrough, installed-app launcher, and web workspace controls.</p><div class="actions"><button onclick="startCamera()">Enable camera view</button><button onclick="stopCamera()">Hide camera</button></div><div id="camHint">Camera is off until you grant permission.</div><div class="actions"><button onclick="refreshApps()">Refresh apps</button><button onclick="closeVr()">Exit headset mode</button></div><div id="statusR">Waiting for device sensor data…</div></div>
-  <div class="lens"><div class="brand">NATIVE APP SUPPORT</div><p>Launching an Android app currently switches away from this VR screen. In-app floating native windows need a separate Android virtualization/capture design and cannot be promised for every app.</p></div>
+  <div class="lens"><div class="brand"><span>OPENJARVIS · SK VISION</span><span>RIGHT EYE</span></div><h1>Phone VR workspace</h1><p>Same scene in both eyes for comfortable stereoscopic viewing.</p><div class="apps" id="appsR"></div><div class="actions"><input id="urlR" placeholder="https://example.com"><button class="primary" onclick="openWeb('R')">Open web</button></div><div id="statusR">Waiting for device sensor data…</div><div class="actions"><button onclick="startCamera()">Enable camera</button><button onclick="stopCamera()">Hide camera</button><button onclick="refreshApps()">Refresh apps</button></div><div id="camHint">Camera is off until you grant permission.</div><p>Native app launch currently switches away from VR; independent native app windows are not yet supported.</p></div>
  </div></section>
 </div>
 <script>
@@ -48,7 +47,7 @@ function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':
 function refreshApps(){
  try{
   const apps=JSON.parse(JarvisVR.listApps());
-  for(const target of ['appsL']){
+  for(const target of ['appsL','appsR']){
    $(target).innerHTML=apps.slice(0,18).map(a=>'<button class="app" data-pkg="'+escapeHtml(a.packageName)+'">'+escapeHtml(a.label)+'</button>').join('');
    $(target).querySelectorAll('[data-pkg]').forEach(b=>b.addEventListener('click',()=>launchApp(b.dataset.pkg)));
   }
