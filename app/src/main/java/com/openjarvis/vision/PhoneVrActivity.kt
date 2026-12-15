@@ -10,6 +10,7 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
@@ -37,6 +38,16 @@ class PhoneVrActivity : Activity(), SensorEventListener {
     private var pendingCameraRequest: PermissionRequest? = null
     private val rotationMatrix = FloatArray(9)
     private val orientation = FloatArray(3)
+    private val smoothedPose = DoubleArray(3)
+    private var hasPoseSample = false
+    private var lastPoseTimestamp = 0L
+    private var lastWebPoseTimestamp = 0L
+
+    companion object {
+        private const val REQUEST_CAMERA = 7301
+        private const val POSE_SMOOTHING_SECONDS = 0.055
+        private const val MIN_WEB_POSE_INTERVAL_NS = 33_000_000L
+    }
 
     private val assetLoader by lazy {
         WebViewAssetLoader.Builder()
@@ -97,6 +108,9 @@ class PhoneVrActivity : Activity(), SensorEventListener {
 
     override fun onResume() {
         super.onResume()
+        hasPoseSample = false
+        lastPoseTimestamp = 0L
+        lastWebPoseTimestamp = 0L
         sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.let {
             sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
         }
@@ -121,12 +135,45 @@ class PhoneVrActivity : Activity(), SensorEventListener {
         if (event.sensor.type != Sensor.TYPE_ROTATION_VECTOR) return
         SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
         SensorManager.getOrientation(rotationMatrix, orientation)
-        val yaw = Math.toDegrees(orientation[0].toDouble())
-        val pitch = Math.toDegrees(orientation[1].toDouble())
-        val roll = Math.toDegrees(orientation[2].toDouble())
+
+        val raw = doubleArrayOf(
+            Math.toDegrees(orientation[0].toDouble()),
+            Math.toDegrees(orientation[1].toDouble()),
+            Math.toDegrees(orientation[2].toDouble())
+        )
+        val now = event.timestamp
+        if (!hasPoseSample) {
+            raw.forEachIndexed { index, value -> smoothedPose[index] = value }
+            hasPoseSample = true
+        } else {
+            val elapsedSeconds = ((now - lastPoseTimestamp).coerceAtLeast(0L) / 1_000_000_000.0)
+                .coerceAtMost(0.25)
+            val alpha = (1.0 - kotlin.math.exp(-elapsedSeconds / POSE_SMOOTHING_SECONDS))
+                .coerceIn(0.0, 1.0)
+            raw.forEachIndexed { index, value ->
+                val delta = if (index == 0) shortestAngleDelta(smoothedPose[index], value)
+                    else value - smoothedPose[index]
+                smoothedPose[index] += alpha * delta
+                if (index == 0) smoothedPose[index] = normalizeDegrees(smoothedPose[index])
+            }
+        }
+        lastPoseTimestamp = now
+
+        // Avoid flooding WebView's UI thread with sensor-rate JavaScript calls.
+        if (now - lastWebPoseTimestamp < MIN_WEB_POSE_INTERVAL_NS) return
+        lastWebPoseTimestamp = now
+        val yaw = smoothedPose[0]
+        val pitch = smoothedPose[1]
+        val roll = smoothedPose[2]
         val js = "window.skSetPose && window.skSetPose($yaw,$pitch,$roll);"
-        runOnUiThread { if (!isFinishing) webView.evaluateJavascript(js, null) }
+        runOnUiThread { if (!isFinishing && !isDestroyed) webView.evaluateJavascript(js, null) }
     }
+
+    private fun shortestAngleDelta(from: Double, to: Double): Double =
+        ((to - from + 540.0) % 360.0) - 180.0
+
+    private fun normalizeDegrees(value: Double): Double =
+        ((value + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
@@ -196,7 +243,4 @@ class PhoneVrActivity : Activity(), SensorEventListener {
         fun closeVr() = runOnUiThread { finish() }
     }
 
-    companion object {
-        private const val REQUEST_CAMERA = 7301
-    }
 }
