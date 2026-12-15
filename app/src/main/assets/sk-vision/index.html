@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>SK Vision · OpenJarvis</title>
+<style>
+:root{color-scheme:dark;--cyan:#67e8f9;--glass:rgba(8,16,30,.88);--line:rgba(148,220,255,.28)}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#020611;color:#eff8ff;font:14px system-ui,sans-serif}
+#camera{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;opacity:.28;z-index:0}
+#shade{position:fixed;inset:0;background:linear-gradient(135deg,rgba(3,10,22,.35),rgba(3,8,20,.88));z-index:1}
+#stereo{position:fixed;inset:0;display:grid;grid-template-columns:1fr 1fr;gap:2px;z-index:2}
+.eye{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;padding:4vh 2vw}
+.eye:first-child .scene{transform:translateX(5px)}.eye:last-child .scene{transform:translateX(-5px)}
+.scene{width:100%;height:100%;display:flex;flex-direction:column;gap:12px;justify-content:center;max-width:720px;transition:transform .08s linear}
+.lens{border:1px solid var(--line);background:var(--glass);border-radius:22px;box-shadow:0 18px 55px #0009;backdrop-filter:blur(16px);padding:clamp(10px,2vw,22px)}
+.brand{display:flex;align-items:center;justify-content:space-between;color:var(--cyan);font-weight:800;letter-spacing:.12em;font-size:clamp(11px,1.4vw,18px)}
+h1{font-size:clamp(20px,3vw,40px);margin:8px 0 4px}p{color:#b8c9dd;margin:4px 0 12px;font-size:clamp(10px,1.35vw,17px)}
+.apps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.app{min-width:0;padding:10px 4px;border-radius:14px;background:#10243a;border:1px solid var(--line);color:white;font-weight:600;font-size:clamp(9px,1.15vw,14px);overflow:hidden;text-overflow:ellipsis}
+.app:active,button:active{background:#16425b}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+button,input{font:inherit;border-radius:12px;border:1px solid var(--line);padding:10px 12px;background:#0d2034;color:white}
+button.primary{background:#0e7490;border-color:#67e8f9}
+#url{flex:1;min-width:80px}
+#status{font-size:clamp(9px,1.1vw,13px);color:#8bdff1;margin-top:8px}
+#camHint{font-size:clamp(8px,1vw,12px);color:#91a7bf}
+#reticle{position:fixed;left:50%;top:50%;width:12px;height:12px;border:1px solid #8ff;border-radius:50%;transform:translate(-50%,-50%);z-index:5;opacity:.6;pointer-events:none}
+#exit{position:fixed;right:8px;top:8px;z-index:8;font-size:11px;padding:7px 10px}
+@media(max-width:520px){.lens{padding:9px;border-radius:13px}.apps{grid-template-columns:repeat(2,minmax(0,1fr))}.scene{gap:6px}}
+</style>
+</head>
+<body>
+<video id="camera" autoplay muted playsinline></video><div id="shade"></div>
+<button id="exit" onclick="closeVr()">Exit VR</button><div id="reticle"></div>
+<div id="stereo">
+ <section class="eye"><div class="scene">
+  <div class="lens"><div class="brand"><span>OPENJARVIS · SK VISION</span><span>LEFT EYE</span></div><h1>Phone VR workspace</h1><p>Head-tracked stereo shell for a phone inserted into a basic VR viewer.</p><div class="apps" id="appsL"></div><div class="actions"><input id="urlL" placeholder="https://example.com"><button class="primary" onclick="openWeb('L')">Open web</button></div><div id="statusL">Starting sensors…</div></div>
+ </div></section>
+ <section class="eye"><div class="scene">
+  <div class="lens"><div class="brand"><span>JARVIS VISION</span><span>RIGHT EYE</span></div><h1>Visual assistant</h1><p>Camera passthrough, installed-app launcher, and web workspace controls.</p><div class="actions"><button onclick="startCamera()">Enable camera view</button><button onclick="stopCamera()">Hide camera</button></div><div id="camHint">Camera is off until you grant permission.</div><div class="actions"><button onclick="refreshApps()">Refresh apps</button><button onclick="closeVr()">Exit headset mode</button></div><div id="statusR">Waiting for device sensor data…</div></div>
+  <div class="lens"><div class="brand">NATIVE APP SUPPORT</div><p>Launching an Android app currently switches away from this VR screen. In-app floating native windows need a separate Android virtualization/capture design and cannot be promised for every app.</p></div>
+ </div></section>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function refreshApps(){
+ try{
+  const apps=JSON.parse(JarvisVR.listApps());
+  for(const target of ['appsL']){
+   $(target).innerHTML=apps.slice(0,18).map(a=>'<button class="app" data-pkg="'+escapeHtml(a.packageName)+'">'+escapeHtml(a.label)+'</button>').join('');
+   $(target).querySelectorAll('[data-pkg]').forEach(b=>b.addEventListener('click',()=>launchApp(b.dataset.pkg)));
+  }
+  $('statusL').textContent=apps.length+' launchable apps found · tap to launch';
+ }catch(e){$('statusL').textContent='App list unavailable: '+e.message;}
+}
+function launchApp(pkg){const ok=JarvisVR.launchApp(pkg);$('statusL').textContent=ok?'Opening Android app. VR view will pause.':'Could not launch this app.';}
+function closeVr(){JarvisVR.closeVr();}
+async function startCamera(){
+ try{const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});$('camera').srcObject=stream;$('camera').style.opacity='.72';$('camHint').textContent='Rear camera passthrough active. Keep the headset clear of obstructions.';}
+ catch(e){$('camHint').textContent='Camera unavailable: '+e.name+' · '+e.message;}
+}
+function stopCamera(){const s=$('camera').srcObject;if(s)s.getTracks().forEach(t=>t.stop());$('camera').srcObject=null;$('camera').style.opacity='.0';$('camHint').textContent='Camera view stopped.';}
+function openWeb(side){const id=side==='L'?'urlL':'urlL';let value=$(id).value.trim();if(!value)return;if(!/^https?:\/\//i.test(value))value='https://'+value;window.open(value,'_blank');}
+window.skSetPose=(yaw,pitch,roll)=>{
+ const p=Math.max(-25,Math.min(25,pitch));const r=Math.max(-25,Math.min(25,roll));
+ document.querySelectorAll('.scene').forEach((el,i)=>{const sign=i===0?1:-1;el.style.transform='translate3d('+(sign*(5+yaw*.025))+'px,'+(-p*.12)+'px,0) rotate('+(-r*.025)+'deg)';});
+ $('statusR').textContent='Head pose · yaw '+yaw.toFixed(0)+'° · pitch '+pitch.toFixed(0)+'° · roll '+roll.toFixed(0)+'°';
+};
+refreshApps();$('camera').style.opacity='0';
+</script>
+</body></html>
