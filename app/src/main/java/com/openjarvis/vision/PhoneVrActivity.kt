@@ -20,6 +20,8 @@ import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.webkit.WebViewAssetLoader
+import com.openjarvis.OpenJarvisApplication
+import com.openjarvis.agent.AgentCore
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -30,6 +32,7 @@ import org.json.JSONObject
  */
 class PhoneVrActivity : Activity(), SensorEventListener {
     private lateinit var webView: WebView
+    private val agentCore: AgentCore by lazy { (application as OpenJarvisApplication).agentCore }
     private lateinit var sensorManager: SensorManager
     private var pendingCameraRequest: PermissionRequest? = null
     private val rotationMatrix = FloatArray(9)
@@ -178,6 +181,16 @@ class PhoneVrActivity : Activity(), SensorEventListener {
             }
             return true
         }
+
+        @JavascriptInterface
+        fun submitCommand(command: String): Boolean {
+            if (command.isBlank() || command.length > 2000) return false
+            agentCore.executeTask(command)
+            return true
+        }
+
+        @JavascriptInterface
+        fun getAgentStatus(): String = agentCore.state.value.toString().take(500)
 
         @JavascriptInterface
         fun closeVr() = runOnUiThread { finish() }
