@@ -50,6 +50,7 @@ class PhoneVrActivity : Activity(), SensorEventListener {
     private var lastPoseTimestamp = 0L
     private var activePoseSensorType: Int? = null
     private var hasReportedPoseSample = false
+    @Volatile private var latestSensorStatus = "Head tracking initializing…"
     private var lastWebPoseTimestamp = 0L
     @Volatile private var handTrackingEngineInitialized = false
     private val handTrackingExecutor = Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "sk-vision-hand-tracking").apply { isDaemon = true } }
@@ -89,6 +90,11 @@ class PhoneVrActivity : Activity(), SensorEventListener {
             settings.allowContentAccess = false
             addJavascriptInterface(VrBridge(), "JarvisVR")
             webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String) {
+                    super.onPageFinished(view, url)
+                    publishSensorStatus(latestSensorStatus)
+                }
+
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
                     assetLoader.shouldInterceptRequest(request.url)
 
@@ -163,6 +169,7 @@ class PhoneVrActivity : Activity(), SensorEventListener {
     }
 
     private fun publishSensorStatus(message: String) {
+        latestSensorStatus = message
         val safeMessage = JSONObject.quote(message)
         runOnUiThread {
             if (::webView.isInitialized && !isFinishing && !isDestroyed) {
