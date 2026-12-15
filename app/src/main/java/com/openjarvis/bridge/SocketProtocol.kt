@@ -12,7 +12,7 @@ internal object SocketProtocol {
         while (true) {
             val next = reader.read()
             if (next == -1) return if (result.isEmpty()) null else result.toString()
-            if (next == '\\n'.code) return result.toString().trimEnd('\\r')
+            if (next == '\n'.code) return result.toString().trimEnd('\r')
             if (result.length >= maxLength) return null
             result.append(next.toChar())
         }
