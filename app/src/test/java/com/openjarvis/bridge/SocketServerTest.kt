@@ -34,7 +34,7 @@ class SocketServerTest {
     @Test
     fun escapeJsonEscapesSpecialCharacters() {
         val escaped = SocketProtocol.escapeJson("hello\nworld\"test\tvalue")
-        assertTrue(escaped.contains("\n"))
+        assertTrue(escaped.contains("\\n"))
         assertTrue(escaped.contains("\\\""))
         assertTrue(escaped.contains("\\t"))
     }
