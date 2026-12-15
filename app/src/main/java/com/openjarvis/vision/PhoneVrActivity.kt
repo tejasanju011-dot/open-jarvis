@@ -142,7 +142,7 @@ class PhoneVrActivity : Activity(), SensorEventListener {
             val apps = packageManager.queryIntentActivities(launcher, 0)
                 .mapNotNull { info ->
                     val packageName = info.activityInfo?.packageName ?: return@mapNotNull null
-                    if (packageName == packageName@PhoneVrActivity.packageName) return@mapNotNull null
+                    if (packageName == this@PhoneVrActivity.packageName) return@mapNotNull null
                     JSONObject().put("packageName", packageName)
                         .put("label", info.loadLabel(packageManager).toString())
                         .put("package", packageName)
