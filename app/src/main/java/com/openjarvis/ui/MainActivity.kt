@@ -22,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
+import com.openjarvis.OpenJarvisApplication
 import com.openjarvis.accessibility.JarvisAccessibilityService
 import com.openjarvis.diagnostics.DiagnosticLogger
 import com.openjarvis.agent.AgentCore
@@ -46,7 +47,7 @@ class MainActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         
         graphifyRepo = GraphifyRepository(this)
-        agentCore = AgentCore(this)
+        agentCore = (application as OpenJarvisApplication).agentCore
         
         setContent {
             OpenJarvisTheme {
