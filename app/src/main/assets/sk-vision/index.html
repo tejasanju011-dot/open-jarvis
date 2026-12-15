@@ -30,14 +30,14 @@ button.primary{background:#0e7490;border-color:#67e8f9}
 #url{flex:1;min-width:80px}
 #status{font-size:clamp(9px,1.1vw,13px);color:#8bdff1;margin-top:8px}
 #camHint{font-size:clamp(8px,1vw,12px);color:#91a7bf}
-#reticle{position:fixed;left:50%;top:50%;width:18px;height:18px;border:2px solid #8ff;border-radius:50%;transform:translate(-50%,-50%);z-index:11;opacity:.85;pointer-events:none;box-shadow:0 0 12px #67e8f9}.gaze-target{outline:2px solid #67e8f9!important;outline-offset:3px;filter:brightness(1.25)}#gazeHint{position:fixed;left:50%;top:calc(50% + 22px);transform:translateX(-50%);z-index:11;padding:4px 8px;border-radius:8px;background:#061525cc;color:#bff7ff;font-size:10px;pointer-events:none}
+.gaze-reticle{position:fixed;top:50%;width:18px;height:18px;border:2px solid #8ff;border-radius:50%;transform:translate(-50%,-50%);z-index:11;opacity:.85;pointer-events:none;box-shadow:0 0 12px #67e8f9}.gaze-reticle.left{left:25%}.gaze-reticle.right{left:75%}.gaze-target{outline:2px solid #67e8f9!important;outline-offset:3px;filter:brightness(1.25)}#gazeHint{position:fixed;left:50%;top:calc(50% + 22px);transform:translateX(-50%);z-index:11;padding:4px 8px;border-radius:8px;background:#061525cc;color:#bff7ff;font-size:10px;pointer-events:none}
 #exit{position:fixed;right:8px;top:8px;z-index:8;font-size:11px;padding:7px 10px}
 @media(max-width:520px){.lens{padding:9px;border-radius:13px}.apps{grid-template-columns:repeat(2,minmax(0,1fr))}.scene{gap:6px}}
 </style>
 </head>
 <body>
 <video id="camera" autoplay muted playsinline></video><div id="shade"></div>
-<button id="exit" data-gaze="off" onclick="closeVr()">Exit VR</button><button id="calibrate" data-gaze="off" onclick="toggleCalibration()">Calibrate</button><section id="calPanel" hidden><strong>Headset calibration</strong><p>Adjust the display for your viewer. Changes are saved on this device.</p><div class="cal-row"><label for="ipd">Eye separation</label><output id="ipdValue">12 px</output><input id="ipd" type="range" min="0" max="36" value="12"></div><div class="cal-row"><label for="vertical">Vertical alignment</label><output id="verticalValue">0 px</output><input id="vertical" type="range" min="-24" max="24" value="0"></div><div class="cal-row"><label for="scale">Display scale</label><output id="scaleValue">100%</output><input id="scale" type="range" min="85" max="115" value="100"></div><div class="cal-actions"><button onclick="resetCalibration()">Reset</button><button class="primary" onclick="toggleCalibration()">Done</button></div></section><div id="reticle"></div><div id="gazeHint">Look at a control to focus</div>
+<button id="exit" data-gaze="off" onclick="closeVr()">Exit VR</button><button id="calibrate" data-gaze="off" onclick="toggleCalibration()">Calibrate</button><section id="calPanel" hidden><strong>Headset calibration</strong><p>Adjust the display for your viewer. Changes are saved on this device.</p><div class="cal-row"><label for="ipd">Eye separation</label><output id="ipdValue">12 px</output><input id="ipd" type="range" min="0" max="36" value="12"></div><div class="cal-row"><label for="vertical">Vertical alignment</label><output id="verticalValue">0 px</output><input id="vertical" type="range" min="-24" max="24" value="0"></div><div class="cal-row"><label for="scale">Display scale</label><output id="scaleValue">100%</output><input id="scale" type="range" min="85" max="115" value="100"></div><div class="cal-actions"><button onclick="resetCalibration()">Reset</button><button class="primary" onclick="toggleCalibration()">Done</button></div></section><div class="gaze-reticle left"></div><div class="gaze-reticle right"></div><div id="gazeHint">Look at a control to focus</div>
 <div id="stereo">
  <section class="eye"><div class="scene">
   <div class="lens"><div class="brand"><span>OPENJARVIS · SK VISION</span><span>LEFT EYE</span></div><h1>Phone VR workspace</h1><p>Head-tracked stereo shell for a phone inserted into a basic VR viewer.</p><div class="apps" id="appsL"></div><div class="actions"><input id="urlL" placeholder="https://example.com"><button class="primary" onclick="openWeb('L')">Open web</button></div><div id="statusL">Starting sensors…</div><div class="jarvis-command"><input id="commandL" aria-label="Jarvis command" placeholder="Ask Jarvis to do something"><button class="primary" onclick="sendJarvisCommand()">Ask</button></div><div class="agent-status" id="agentStatusL">Jarvis ready</div></div>
@@ -95,9 +95,9 @@ applyCalibration();
 let gazeCandidate=null,gazeStartedAt=0,gazeActivated=false,lastGazeActivation=0;
 const GAZE_DWELL_MS=1000, GAZE_COOLDOWN_MS=700;
 function updateGaze(){
- const x=window.innerWidth/2,y=window.innerHeight/2;
- const hit=document.elementFromPoint(x,y);
- const target=hit&&hit.closest('button:not([data-gaze="off"]):not(:disabled)');
+ const y=window.innerHeight/2;
+ const hits=[window.innerWidth*.25,window.innerWidth*.75].map(x=>document.elementFromPoint(x,y));
+ const target=hits.map(hit=>hit&&hit.closest('button:not([data-gaze="off"]):not(:disabled)')).find(Boolean)||null;
  if(target!==gazeCandidate){
   if(gazeCandidate)gazeCandidate.classList.remove('gaze-target');
   gazeCandidate=target;gazeStartedAt=performance.now();gazeActivated=false;
