@@ -51,7 +51,7 @@ button.primary{background:#0e7490;border-color:#67e8f9}
   <div class="lens"><div class="brand"><span>OPENJARVIS · SK VISION</span><span>LEFT EYE</span></div><h1>Phone VR workspace</h1><p>Head-tracked stereo shell for a phone inserted into a basic VR viewer.</p><div class="apps" id="appsL"></div><div class="actions"><input id="urlL" placeholder="https://example.com"><button class="primary" onclick="openWeb('L')">Open web</button></div><div id="statusL">Starting sensors…</div><div class="jarvis-command"><input id="commandL" aria-label="Jarvis command" placeholder="Ask Jarvis to do something"><button class="primary" onclick="sendJarvisCommand()">Ask</button></div><div class="agent-status" id="agentStatusL">Jarvis ready</div>
    <div class="workspace-grid">
     <section class="workspace-card"><header><span>QUICK NOTES</span><span>LOCAL</span></header><textarea id="notesL" placeholder="Your workspace notes…"></textarea><button onclick="saveNotes()">Save notes</button></section>
-    <section class="workspace-card"><header><span>VISION OCR</span><span>ON-DEVICE</span></header><output id="ocrL">Enable the 1× camera, then capture text.</output><div id="visionStatus">Camera frames are processed locally.</div></section><section class="workspace-card"><header><span>HAND TRACKING</span><span>MEDIAPIPE</span></header><button onclick="captureHands()">Enable / scan hands</button><output id="handsL" class="hand-points">Enable camera and scan to detect hand landmarks.</output></section>
+    <section class="workspace-card"><header><span>VISION OCR</span><span>ON-DEVICE</span></header><output id="ocrL">Enable the 1× camera, then capture text.</output><div id="visionStatus">Camera frames are processed locally.</div></section><section class="workspace-card"><header><span>HAND TRACKING</span><span>MEDIAPIPE</span></header><button onclick="toggleHandTracking()" id="handToggleL">Start hand tracking</button><output id="handsL" class="hand-points">Enable camera and scan to detect hand landmarks.</output></section>
    </div>
   </div>
  </div></section>
@@ -60,7 +60,7 @@ button.primary{background:#0e7490;border-color:#67e8f9}
    <div class="actions"><button onclick="captureAndRead()">Read text with camera</button><button onclick="toggleNotes()">Show/hide notes</button></div>
    <div class="workspace-grid">
     <section class="workspace-card"><header><span>QUICK NOTES</span><span>LOCAL</span></header><textarea id="notesR" placeholder="Your workspace notes…"></textarea><button onclick="saveNotes()">Save notes</button></section>
-    <section class="workspace-card"><header><span>VISION OCR</span><span>ON-DEVICE</span></header><output id="ocrR">Recognized text appears here.</output><div id="visionStatusR">No frames are uploaded.</div></section><section class="workspace-card"><header><span>HAND TRACKING</span><span>MEDIAPIPE</span></header><button onclick="captureHands()">Scan hands</button><output id="handsR" class="hand-points">Hand landmarks appear here.</output></section>
+    <section class="workspace-card"><header><span>VISION OCR</span><span>ON-DEVICE</span></header><output id="ocrR">Recognized text appears here.</output><div id="visionStatusR">No frames are uploaded.</div></section><section class="workspace-card"><header><span>HAND TRACKING</span><span>MEDIAPIPE</span></header><button onclick="toggleHandTracking()" id="handToggleR">Start hand tracking</button><output id="handsR" class="hand-points">Hand landmarks appear here.</output></section>
    </div>
    <p>Native apps open through Android's normal app switch. Secure app capture is not bypassed.</p></div>
  </div></section>
@@ -107,7 +107,7 @@ function enablePanelDragging(){
   const end=()=>{active=false;card.classList.remove('dragging');};handle.addEventListener('pointerup',end);handle.addEventListener('pointercancel',end);
  });
 }
-let ocrSequence=0,handSequence=0;
+let ocrSequence=0,handSequence=0,handTrackingTimer=null,handRequestPending=false;
 function captureAndRead(){
  const video=$('camera');
  if(!video.srcObject||video.readyState<2){$('visionStatus').textContent='Enable the rear 1× camera first.';return;}
@@ -118,15 +118,29 @@ function captureAndRead(){
  window.onJarvisOcr=window.onJarvisOcr||function(id,result){if(id!==callback)return;const safe=String(result||'').trim()||'No readable text found.';$('ocrL').textContent=safe;$('ocrR').textContent=safe;$('visionStatus').textContent='On-device OCR complete.';$('visionStatusR').textContent='On-device OCR complete.';};
  JarvisVR.recognizeText(data,callback);
 }
+function toggleHandTracking(){
+ if(handTrackingTimer){stopHandTracking();return;}
+ const video=$('camera');
+ if(!video.srcObject){$('handsL').textContent='Enable the rear 1× camera first.';return;}
+ $('handToggleL').textContent='Stop hand tracking';$('handToggleR').textContent='Stop hand tracking';
+ captureHands();handTrackingTimer=setInterval(captureHands,650);
+}
+function stopHandTracking(){
+ if(handTrackingTimer){clearInterval(handTrackingTimer);handTrackingTimer=null;}
+ handRequestPending=false;
+ if($('handToggleL'))$('handToggleL').textContent='Start hand tracking';
+ if($('handToggleR'))$('handToggleR').textContent='Start hand tracking';
+}
 function captureHands(){
  const video=$('camera');
+ if(handRequestPending)return;
  if(!video.srcObject||video.readyState<2){$('handsL').textContent='Enable the rear 1× camera first.';return;}
  const canvas=document.createElement('canvas');canvas.width=Math.min(video.videoWidth,960);canvas.height=Math.round(canvas.width*video.videoHeight/video.videoWidth);
  canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);
- const data=canvas.toDataURL('image/jpeg',.72).split(',')[1],callback='hands'+(++handSequence);
+ const data=canvas.toDataURL('image/jpeg',.72).split(',')[1],callback='hands'+(++handSequence);handRequestPending=true;
  $('handsL').textContent='Loading on-device hand model if needed, then detecting…';$('handsR').textContent=$('handsL').textContent;
  window.onJarvisHands=function(id,result){
-  if(id!==callback)return;
+  if(id!==callback)return;handRequestPending=false;
   if(result.error){$('handsL').textContent='Hand tracking error: '+result.error;$('handsR').textContent=$('handsL').textContent;return;}
   const summary='Detected hands: '+result.handCount+'\\n'+(result.hands||[]).map((hand,i)=>'Hand '+(i+1)+' ('+hand.handedness+'): '+hand.landmarks.length+' landmarks').join('\\n');
   $('handsL').textContent=summary;$('handsR').textContent=summary;
@@ -177,6 +191,7 @@ async function startCamera(){
  }
 }
 function stopCamera(){
+ stopHandTracking();
  const s=$('camera').srcObject;
  if(s)s.getTracks().forEach(t=>t.stop());
  $('camera').srcObject=null;
