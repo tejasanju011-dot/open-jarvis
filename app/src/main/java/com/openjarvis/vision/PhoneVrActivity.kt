@@ -236,7 +236,7 @@ class PhoneVrActivity : Activity(), SensorEventListener {
 
         @JavascriptInterface
         fun recognizeText(base64Image: String, callbackId: String) {
-            if (base64Image.isBlank() || base64Image.length > 4_000_000 || callbackId.length > 80) {
+            if (base64Image.isBlank() || base64Image.length > 4_000_000 || !callbackId.matches(Regex("[A-Za-z0-9_-]{1,80}"))) {
                 runOnUiThread { webView.evaluateJavascript("window.onJarvisOcr && window.onJarvisOcr('${callbackId}', 'Image too large or invalid')", null) }
                 return
             }
