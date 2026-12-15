@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.collectLatest
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.io.PrintWriter
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Same-device IPC bridge. Android's abstract local socket namespace replaces TCP.
@@ -24,19 +25,23 @@ class SocketServer(
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     @Volatile private var serverSocket: LocalServerSocket? = null
     @Volatile private var isRunning = false
+    private val activeClients = AtomicInteger(0)
+    private val lifecycleLock = Any()
 
     companion object {
         const val SOCKET_NAME = "openjarvis.bridge"
         private const val MAX_COMMAND_LENGTH = 2000
+        private const val MAX_CLIENTS = 4
+        private const val CLIENT_READ_TIMEOUT_MS = 5_000
     }
 
-    fun start() {
+    fun start() = synchronized(lifecycleLock) {
         if (isRunning) return
         isRunning = true
         scope.launch { acceptConnections() }
     }
 
-    fun stop() {
+    fun stop() = synchronized(lifecycleLock) {
         isRunning = false
         try { serverSocket?.close() } catch (_: Exception) { }
         serverSocket = null
@@ -54,7 +59,15 @@ class SocketServer(
             while (isRunning) {
                 try {
                     val client = localServer.accept()
-                    scope.launch { handleClient(client) }
+                    if (activeClients.incrementAndGet() > MAX_CLIENTS) {
+                        activeClients.decrementAndGet()
+                        try { client.close() } catch (_: Exception) { }
+                        continue
+                    }
+                    scope.launch {
+                        try { handleClient(client) }
+                        finally { activeClients.decrementAndGet() }
+                    }
                 } catch (e: Exception) {
                     if (isRunning) delay(100)
                 }
@@ -76,6 +89,7 @@ class SocketServer(
 
     private suspend fun handleClient(clientSocket: LocalSocket) = withContext(Dispatchers.IO) {
         try {
+            clientSocket.soTimeout = CLIENT_READ_TIMEOUT_MS
             val writer = PrintWriter(clientSocket.outputStream, true)
             if (!isAuthorized(clientSocket)) {
                 writer.println(SocketProtocol.createErrorResponse("", "unauthorized"))
@@ -83,12 +97,8 @@ class SocketServer(
             }
 
             val reader = BufferedReader(InputStreamReader(clientSocket.inputStream))
-            val line = reader.readLine() ?: run {
-                writer.println(SocketProtocol.createErrorResponse("", "empty request"))
-                return@withContext
-            }
-            if (line.length > MAX_COMMAND_LENGTH) {
-                writer.println(SocketProtocol.createErrorResponse("", "request too large"))
+            val line = SocketProtocol.readBoundedLine(reader, MAX_COMMAND_LENGTH) ?: run {
+                writer.println(SocketProtocol.createErrorResponse("", "empty, incomplete, or oversized request"))
                 return@withContext
             }
 
