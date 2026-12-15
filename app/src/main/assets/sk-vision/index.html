@@ -43,7 +43,7 @@ button.primary{background:#0e7490;border-color:#67e8f9}
   <div class="lens"><div class="brand"><span>OPENJARVIS · SK VISION</span><span>LEFT EYE</span></div><h1>Phone VR workspace</h1><p>Head-tracked stereo shell for a phone inserted into a basic VR viewer.</p><div class="apps" id="appsL"></div><div class="actions"><input id="urlL" placeholder="https://example.com"><button class="primary" onclick="openWeb('L')">Open web</button></div><div id="statusL">Starting sensors…</div><div class="jarvis-command"><input id="commandL" aria-label="Jarvis command" placeholder="Ask Jarvis to do something"><button class="primary" onclick="sendJarvisCommand()">Ask</button></div><div class="agent-status" id="agentStatusL">Jarvis ready</div></div>
  </div></section>
  <section class="eye"><div class="scene">
-  <div class="lens"><div class="brand"><span>OPENJARVIS · SK VISION</span><span>RIGHT EYE</span></div><h1>Phone VR workspace</h1><p>Same scene in both eyes for comfortable stereoscopic viewing.</p><div class="apps" id="appsR"></div><div class="actions"><input id="urlR" placeholder="https://example.com"><button class="primary" onclick="openWeb('R')">Open web</button></div><div id="statusR">Waiting for device sensor data…</div><div class="jarvis-command"><input id="commandR" aria-label="Jarvis command" placeholder="Jarvis command mirror"><button class="primary" onclick="sendJarvisCommand()">Ask Jarvis</button></div><div class="agent-status" id="agentStatusR">Shared Jarvis agent</div><div class="actions"><button data-gaze="off" onclick="startCamera()">Enable camera</button><button onclick="stopCamera()">Hide camera</button><button onclick="refreshApps()">Refresh apps</button></div><div id="camHint">Camera is off until you grant permission.</div><p>Native app launch currently switches away from VR; independent native app windows are not yet supported.</p></div>
+  <div class="lens"><div class="brand"><span>OPENJARVIS · SK VISION</span><span>RIGHT EYE</span></div><h1>Phone VR workspace</h1><p>Same scene in both eyes for comfortable stereoscopic viewing.</p><div class="apps" id="appsR"></div><div class="actions"><input id="urlR" placeholder="https://example.com"><button class="primary" onclick="openWeb('R')">Open web</button></div><div id="statusR">Waiting for device sensor data…</div><div class="jarvis-command"><input id="commandR" aria-label="Jarvis command" placeholder="Jarvis command mirror"><button class="primary" onclick="sendJarvisCommand()">Ask Jarvis</button></div><div class="agent-status" id="agentStatusR">Shared Jarvis agent</div><div class="actions"><button data-gaze="off" onclick="startCamera()">Enable 1× camera</button><button onclick="stopCamera()">Hide camera</button><button onclick="refreshApps()">Refresh apps</button></div><div id="camHint">1× rear camera is off until you grant permission.</div><p>Native app launch currently switches away from VR; independent native app windows are not yet supported.</p></div>
  </div></section>
 </div>
 <script>
@@ -77,10 +77,41 @@ function refreshAgentStatus(){
  }catch(e){}
 }
 async function startCamera(){
- try{const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});$('camera').srcObject=stream;$('camera').style.opacity='.72';$('camHint').textContent='Rear camera passthrough active. Keep the headset clear of obstructions.';}
- catch(e){$('camHint').textContent='Camera unavailable: '+e.name+' · '+e.message;}
+ stopCamera();
+ $('camHint').textContent='Requesting rear-camera permission…';
+ try{
+  if(!navigator.mediaDevices?.getUserMedia)throw new Error('Camera access is unavailable in this WebView.');
+  // A short permission-only stream exposes camera labels. Stop it before opening
+  // the selected standard rear camera; never request the ultrawide lens.
+  const permissionStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+  permissionStream.getTracks().forEach(track=>track.stop());
+  const devices=await navigator.mediaDevices.enumerateDevices();
+  const cameras=devices.filter(device=>device.kind==='videoinput');
+  const backCameras=cameras.filter(device=>/back|rear|environment/i.test(device.label));
+  const standardRear=backCameras.find(device=>!/ultra.?wide|0[.,]6|macro|telephoto|telephoto/i.test(device.label))
+    || backCameras[0]
+    || cameras[0];
+  if(!standardRear)throw new Error('No rear camera was found.');
+  const stream=await navigator.mediaDevices.getUserMedia({
+   video:{deviceId:{exact:standardRear.deviceId},width:{ideal:1280},height:{ideal:720}},
+   audio:false
+  });
+  $('camera').srcObject=stream;
+  $('camera').style.opacity='.72';
+  $('camHint').textContent='Rear camera active · standard 1× selection. Ultrawide is not requested. Actual lens selection depends on Android camera reporting.';
+ }catch(e){
+  stopCamera();
+  $('camHint').textContent='1× rear camera unavailable: '+(e.name||'CameraError')+' · '+e.message;
+ }
 }
-function stopCamera(){const s=$('camera').srcObject;if(s)s.getTracks().forEach(t=>t.stop());$('camera').srcObject=null;$('camera').style.opacity='.0';$('camHint').textContent='Camera view stopped.';}
+function stopCamera(){
+ const s=$('camera').srcObject;
+ if(s)s.getTracks().forEach(t=>t.stop());
+ $('camera').srcObject=null;
+ $('camera').style.opacity='0';
+ $('camHint').textContent='1× rear camera is off.';
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCamera();});
 function openWeb(side){const input=$(side==='L'?'urlL':'urlR');let value=input.value.trim();if(!value)return;if(!/^https?:\/\//i.test(value))value='https://'+value;const opened=JarvisVR.openWeb(value);$('statusL').textContent=opened?'Opening link in your browser; return to Jarvis to resume VR.':'Could not open this link.';$('statusR').textContent=$('statusL').textContent;}
 const calibrationDefaults={ipd:12,vertical:0,scale:100};
 function readCalibration(){try{return {...calibrationDefaults,...JSON.parse(localStorage.getItem("skVisionCalibration")||"{}")}}catch(e){return {...calibrationDefaults}}}
