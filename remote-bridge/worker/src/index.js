@@ -7,6 +7,30 @@ function json(data, status = 200) {
   });
 }
 
+async function readLimitedText(request) {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let totalBytes = 0;
+  let text = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_BYTES) {
+        await reader.cancel("payload too large");
+        throw new Error("payload_too_large");
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+    return text;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 function authorized(request, env) {
   const supplied = request.headers.get("authorization") || "";
   const expected = env.JARVIS_BRIDGE_TOKEN || "";
@@ -46,12 +70,23 @@ export default {
     if (!authorized(request, env)) return json({ error: "unauthorized" }, 401);
 
     if (request.method === "POST" && url.pathname === "/v1/diagnostics") {
-      const declared = Number(request.headers.get("content-length") || "0");
-      if (declared > MAX_BYTES) return json({ error: "payload_too_large" }, 413);
-      const body = await request.text();
-      if (!body.trim() || new TextEncoder().encode(body).length > MAX_BYTES) {
-        return json({ error: "invalid_or_too_large_payload" }, 413);
+      const declaredHeader = request.headers.get("content-length");
+      if (declaredHeader !== null) {
+        const declared = Number(declaredHeader);
+        if (!Number.isSafeInteger(declared) || declared < 0 || declared > MAX_BYTES) {
+          return json({ error: "payload_too_large" }, 413);
+        }
       }
+      let body;
+      try {
+        body = await readLimitedText(request);
+      } catch (error) {
+        if (error instanceof Error && error.message === "payload_too_large") {
+          return json({ error: "payload_too_large" }, 413);
+        }
+        throw error;
+      }
+      if (!body.trim()) return json({ error: "invalid_payload" }, 400);
       const record = { receivedAt: new Date().toISOString(), contentType: "text/plain", body };
       await env.JARVIS_DIAGNOSTICS.put("latest", JSON.stringify(record), { expirationTtl: 60 * 60 * 24 * 7 });
       return json({ status: "stored", receivedAt: record.receivedAt });
