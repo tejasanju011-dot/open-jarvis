@@ -10,7 +10,8 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Bundle
-import android.os.SystemClock
+import android.graphics.BitmapFactory
+import android.util.Base64
 import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
@@ -25,6 +26,9 @@ import com.openjarvis.OpenJarvisApplication
 import com.openjarvis.agent.AgentCore
 import org.json.JSONArray
 import org.json.JSONObject
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
 /**
  * Phone-in-headset VR shell. The phone display is split into left/right eye views.
@@ -227,6 +231,41 @@ class PhoneVrActivity : Activity(), SensorEventListener {
                     .onFailure { Toast.makeText(this@PhoneVrActivity, "No browser can open this link.", Toast.LENGTH_SHORT).show() }
             }
             return true
+        }
+
+
+        @JavascriptInterface
+        fun recognizeText(base64Image: String, callbackId: String) {
+            if (base64Image.isBlank() || base64Image.length > 4_000_000 || callbackId.length > 80) {
+                runOnUiThread { webView.evaluateJavascript("window.onJarvisOcr && window.onJarvisOcr('${callbackId}', 'Image too large or invalid')", null) }
+                return
+            }
+            try {
+                val bytes = Base64.decode(base64Image, Base64.DEFAULT)
+                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    ?: throw IllegalArgumentException("Could not decode camera frame")
+                val image = InputImage.fromBitmap(bitmap, 0)
+                val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                recognizer.process(image)
+                    .addOnSuccessListener { result ->
+                        val text = JSONObject.quote(result.text.take(12000))
+                        runOnUiThread {
+                            webView.evaluateJavascript("window.onJarvisOcr && window.onJarvisOcr('${callbackId}', $text)", null)
+                        }
+                    }
+                    .addOnFailureListener { error ->
+                        val message = JSONObject.quote(error.message ?: "Text recognition failed")
+                        runOnUiThread {
+                            webView.evaluateJavascript("window.onJarvisOcr && window.onJarvisOcr('${callbackId}', $message)", null)
+                        }
+                    }
+                    .addOnCompleteListener { recognizer.close(); bitmap.recycle() }
+            } catch (error: Exception) {
+                val message = JSONObject.quote(error.message ?: "Invalid image")
+                runOnUiThread {
+                    webView.evaluateJavascript("window.onJarvisOcr && window.onJarvisOcr('${callbackId}', $message)", null)
+                }
+            }
         }
 
         @JavascriptInterface
