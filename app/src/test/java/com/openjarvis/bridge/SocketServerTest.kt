@@ -75,4 +75,24 @@ class SocketServerTest {
             assertNull("Should return null for: $input", SocketProtocol.parseRequest(input))
         }
     }
+
+    @Test
+    fun boundedReaderAcceptsLineWithinLimit() {
+        assertEquals("status", SocketProtocol.readBoundedLine(java.io.StringReader("status\n"), 10))
+    }
+
+    @Test
+    fun boundedReaderRejectsLineBeyondLimit() {
+        assertNull(SocketProtocol.readBoundedLine(java.io.StringReader("12345678901\n"), 10))
+    }
+
+    @Test
+    fun boundedReaderHandlesCarriageReturnLineEnding() {
+        assertEquals("status", SocketProtocol.readBoundedLine(java.io.StringReader("status\r\n"), 10))
+    }
+
+    @Test
+    fun boundedReaderReturnsFinalLineWithoutNewline() {
+        assertEquals("status", SocketProtocol.readBoundedLine(java.io.StringReader("status"), 10))
+    }
 }

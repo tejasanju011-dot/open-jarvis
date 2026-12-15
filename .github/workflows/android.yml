@@ -9,6 +9,7 @@ on:
       - jarvis/phase2-action-safety-20261130
       - jarvis/phase3-device-validation-20261130
       - jarvis/phase4-local-command-interpreter-20261130
+      - security/harden-local-bridge
   workflow_dispatch:
 
 permissions:
@@ -21,6 +22,14 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+
+      - name: Set up Node.js for Worker tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run remote diagnostics Worker security tests
+        run: npm test --prefix remote-bridge/worker
 
       - name: Set up Java
         uses: actions/setup-java@v5
