@@ -19,7 +19,7 @@ h1{font-size:clamp(20px,3vw,40px);margin:8px 0 4px}p{color:#b8c9dd;margin:4px 0 
 .apps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .app{min-width:0;padding:10px 4px;border-radius:14px;background:#10243a;border:1px solid var(--line);color:white;font-weight:600;font-size:clamp(9px,1.15vw,14px);overflow:hidden;text-overflow:ellipsis}
 .app:active,button:active{background:#16425b}
-.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.webview{width:100%;height:22vh;min-height:90px;border:1px solid var(--line);border-radius:12px;background:#fff;margin-top:8px}.webview iframe{width:100%;height:100%;border:0;background:#fff}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.jarvis-command{display:flex;gap:6px;margin-top:10px}.jarvis-command input{min-width:0;flex:1}.agent-status{font-size:clamp(9px,1.1vw,13px);color:#8bdff1;margin-top:6px}.webview{width:100%;height:22vh;min-height:90px;border:1px solid var(--line);border-radius:12px;background:#fff;margin-top:8px}.webview iframe{width:100%;height:100%;border:0;background:#fff}
 button,input{font:inherit;border-radius:12px;border:1px solid var(--line);padding:10px 12px;background:#0d2034;color:white}
 button.primary{background:#0e7490;border-color:#67e8f9}
 #url{flex:1;min-width:80px}
@@ -35,10 +35,10 @@ button.primary{background:#0e7490;border-color:#67e8f9}
 <button id="exit" onclick="closeVr()">Exit VR</button><div id="reticle"></div>
 <div id="stereo">
  <section class="eye"><div class="scene">
-  <div class="lens"><div class="brand"><span>OPENJARVIS · SK VISION</span><span>LEFT EYE</span></div><h1>Phone VR workspace</h1><p>Head-tracked stereo shell for a phone inserted into a basic VR viewer.</p><div class="apps" id="appsL"></div><div class="actions"><input id="urlL" placeholder="https://example.com"><button class="primary" onclick="openWeb('L')">Open web</button></div><div id="statusL">Starting sensors…</div></div>
+  <div class="lens"><div class="brand"><span>OPENJARVIS · SK VISION</span><span>LEFT EYE</span></div><h1>Phone VR workspace</h1><p>Head-tracked stereo shell for a phone inserted into a basic VR viewer.</p><div class="apps" id="appsL"></div><div class="actions"><input id="urlL" placeholder="https://example.com"><button class="primary" onclick="openWeb('L')">Open web</button></div><div id="statusL">Starting sensors…</div><div class="jarvis-command"><input id="commandL" aria-label="Jarvis command" placeholder="Ask Jarvis to do something"><button class="primary" onclick="sendJarvisCommand()">Ask</button></div><div class="agent-status" id="agentStatusL">Jarvis ready</div></div>
  </div></section>
  <section class="eye"><div class="scene">
-  <div class="lens"><div class="brand"><span>OPENJARVIS · SK VISION</span><span>RIGHT EYE</span></div><h1>Phone VR workspace</h1><p>Same scene in both eyes for comfortable stereoscopic viewing.</p><div class="apps" id="appsR"></div><div class="actions"><input id="urlR" placeholder="https://example.com"><button class="primary" onclick="openWeb('R')">Open web</button></div><div id="statusR">Waiting for device sensor data…</div><div class="actions"><button onclick="startCamera()">Enable camera</button><button onclick="stopCamera()">Hide camera</button><button onclick="refreshApps()">Refresh apps</button></div><div id="camHint">Camera is off until you grant permission.</div><p>Native app launch currently switches away from VR; independent native app windows are not yet supported.</p></div>
+  <div class="lens"><div class="brand"><span>OPENJARVIS · SK VISION</span><span>RIGHT EYE</span></div><h1>Phone VR workspace</h1><p>Same scene in both eyes for comfortable stereoscopic viewing.</p><div class="apps" id="appsR"></div><div class="actions"><input id="urlR" placeholder="https://example.com"><button class="primary" onclick="openWeb('R')">Open web</button></div><div id="statusR">Waiting for device sensor data…</div><div class="jarvis-command"><input id="commandR" aria-label="Jarvis command" placeholder="Jarvis command mirror"><button class="primary" onclick="sendJarvisCommand()">Ask Jarvis</button></div><div class="agent-status" id="agentStatusR">Shared Jarvis agent</div><div class="actions"><button onclick="startCamera()">Enable camera</button><button onclick="stopCamera()">Hide camera</button><button onclick="refreshApps()">Refresh apps</button></div><div id="camHint">Camera is off until you grant permission.</div><p>Native app launch currently switches away from VR; independent native app windows are not yet supported.</p></div>
  </div></section>
 </div>
 <script>
@@ -56,6 +56,21 @@ function refreshApps(){
 }
 function launchApp(pkg){const ok=JarvisVR.launchApp(pkg);$('statusL').textContent=ok?'Opening Android app. VR view will pause.':'Could not launch this app.';}
 function closeVr(){JarvisVR.closeVr();}
+function sendJarvisCommand(){
+ const input=$('commandL').value.trim()||$('commandR').value.trim();
+ if(!input)return;
+ const accepted=JarvisVR.submitCommand(input);
+ $('agentStatusL').textContent=accepted?'Jarvis is processing: '+input:'Command could not be submitted.';
+ $('agentStatusR').textContent=$('agentStatusL').textContent;
+ $('commandL').value='';$('commandR').value='';
+}
+function refreshAgentStatus(){
+ try{
+  const status=JarvisVR.getAgentStatus();
+  $('agentStatusL').textContent=status;
+  $('agentStatusR').textContent=status;
+ }catch(e){}
+}
 async function startCamera(){
  try{const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});$('camera').srcObject=stream;$('camera').style.opacity='.72';$('camHint').textContent='Rear camera passthrough active. Keep the headset clear of obstructions.';}
  catch(e){$('camHint').textContent='Camera unavailable: '+e.name+' · '+e.message;}
@@ -67,6 +82,6 @@ window.skSetPose=(yaw,pitch,roll)=>{
  document.querySelectorAll('.scene').forEach((el,i)=>{const sign=i===0?1:-1;el.style.transform='translate3d('+(sign*(5+yaw*.025))+'px,'+(-p*.12)+'px,0) rotate('+(-r*.025)+'deg)';});
  $('statusR').textContent='Head pose · yaw '+yaw.toFixed(0)+'° · pitch '+pitch.toFixed(0)+'° · roll '+roll.toFixed(0)+'°';
 };
-refreshApps();$('camera').style.opacity='0';
+refreshApps();$('camera').style.opacity='0';setInterval(refreshAgentStatus,1000);
 </script>
 </body></html>
