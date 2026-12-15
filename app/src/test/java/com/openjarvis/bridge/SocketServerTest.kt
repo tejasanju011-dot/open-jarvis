@@ -34,7 +34,7 @@ class SocketServerTest {
     @Test
     fun escapeJsonEscapesSpecialCharacters() {
         val escaped = SocketProtocol.escapeJson("hello\nworld\"test\tvalue")
-        assertTrue(escaped.contains("\\n"))
+        assertTrue(escaped.contains("\n"))
         assertTrue(escaped.contains("\\\""))
         assertTrue(escaped.contains("\\t"))
     }
@@ -78,17 +78,17 @@ class SocketServerTest {
 
     @Test
     fun boundedReaderAcceptsLineWithinLimit() {
-        assertEquals("status", SocketProtocol.readBoundedLine(java.io.StringReader("status\\n"), 10))
+        assertEquals("status", SocketProtocol.readBoundedLine(java.io.StringReader("status\n"), 10))
     }
 
     @Test
     fun boundedReaderRejectsLineBeyondLimit() {
-        assertNull(SocketProtocol.readBoundedLine(java.io.StringReader("12345678901\\n"), 10))
+        assertNull(SocketProtocol.readBoundedLine(java.io.StringReader("12345678901\n"), 10))
     }
 
     @Test
     fun boundedReaderHandlesCarriageReturnLineEnding() {
-        assertEquals("status", SocketProtocol.readBoundedLine(java.io.StringReader("status\\r\\n"), 10))
+        assertEquals("status", SocketProtocol.readBoundedLine(java.io.StringReader("status\r\n"), 10))
     }
 
     @Test
