@@ -35,10 +35,12 @@ class SocketServer(
         private const val CLIENT_READ_TIMEOUT_MS = 5_000
     }
 
-    fun start() = synchronized(lifecycleLock) {
-        if (isRunning) return
-        isRunning = true
-        scope.launch { acceptConnections() }
+    fun start() {
+        synchronized(lifecycleLock) {
+            if (isRunning) return
+            isRunning = true
+            scope.launch { acceptConnections() }
+        }
     }
 
     fun stop() = synchronized(lifecycleLock) {
