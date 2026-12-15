@@ -48,6 +48,8 @@ class PhoneVrActivity : Activity(), SensorEventListener {
     private val smoothedPose = DoubleArray(3)
     private var hasPoseSample = false
     private var lastPoseTimestamp = 0L
+    private var activePoseSensorType: Int? = null
+    private var hasReportedPoseSample = false
     private var lastWebPoseTimestamp = 0L
     @Volatile private var handTrackingEngineInitialized = false
     private val handTrackingExecutor = Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "sk-vision-hand-tracking").apply { isDaemon = true } }
@@ -122,8 +124,19 @@ class PhoneVrActivity : Activity(), SensorEventListener {
         hasPoseSample = false
         lastPoseTimestamp = 0L
         lastWebPoseTimestamp = 0L
-        sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.let {
-            sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
+        hasReportedPoseSample = false
+        val rotationSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+        val gameRotationSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
+        val selectedSensor = rotationSensor ?: gameRotationSensor
+        activePoseSensorType = selectedSensor?.type
+        if (selectedSensor == null) {
+            publishSensorStatus("Head tracking unavailable: this phone exposes no rotation-vector sensor.")
+        } else {
+            val registered = sensorManager.registerListener(this, selectedSensor, SensorManager.SENSOR_DELAY_GAME)
+            publishSensorStatus(
+                if (registered) "Sensor found (" + selectedSensor.name + "); waiting for first sample…"
+                else "Head tracking error: Android refused sensor registration."
+            )
         }
         webView.onResume()
         latestScreenFrame?.let { frame ->
@@ -149,8 +162,17 @@ class PhoneVrActivity : Activity(), SensorEventListener {
         super.onDestroy()
     }
 
+    private fun publishSensorStatus(message: String) {
+        val safeMessage = JSONObject.quote(message)
+        runOnUiThread {
+            if (::webView.isInitialized && !isFinishing && !isDestroyed) {
+                webView.evaluateJavascript("window.skSensorStatus && window.skSensorStatus($safeMessage);", null)
+            }
+        }
+    }
+
     override fun onSensorChanged(event: SensorEvent) {
-        if (event.sensor.type != Sensor.TYPE_ROTATION_VECTOR) return
+        if (event.sensor.type != activePoseSensorType) return
         SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
         SensorManager.getOrientation(rotationMatrix, orientation)
 
@@ -176,6 +198,10 @@ class PhoneVrActivity : Activity(), SensorEventListener {
             }
         }
         lastPoseTimestamp = now
+        if (!hasReportedPoseSample) {
+            hasReportedPoseSample = true
+            publishSensorStatus("Head tracking active · " + event.sensor.name)
+        }
 
         // Avoid flooding WebView's UI thread with sensor-rate JavaScript calls.
         if (now - lastWebPoseTimestamp < MIN_WEB_POSE_INTERVAL_NS) return
