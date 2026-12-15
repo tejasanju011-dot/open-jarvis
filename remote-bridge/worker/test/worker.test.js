@@ -84,6 +84,8 @@ test("share link returns the captured snapshot once, even after a later upload",
 });
 
 test("malformed share tokens are not treated as share capabilities", async () => {
-  const response = await call(makeEnv(), `/v1/share/${"z".repeat(64)}`);
+  const response = await call(makeEnv(), `/v1/share/${"z".repeat(64)}`, {
+    headers: authHeaders()
+  });
   assert.equal(response.status, 404);
 });
