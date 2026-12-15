@@ -89,9 +89,10 @@ class MainActivity : ComponentActivity() {
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Button(
-                                onClick = { /* Routine Mode is the current native Jarvis home. */ },
+                                onClick = {},
+                                enabled = false,
                                 modifier = Modifier.weight(1f)
-                            ) { Text("Routine Mode") }
+                            ) { Text("Routine Mode · Active") }
                             Button(
                                 onClick = {
                                     startActivity(Intent(this@MainActivity, com.openjarvis.vision.PhoneVrActivity::class.java))
