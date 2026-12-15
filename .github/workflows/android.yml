@@ -9,6 +9,7 @@ on:
       - jarvis/phase2-action-safety-20261130
       - jarvis/phase3-device-validation-20261130
       - jarvis/phase4-local-command-interpreter-20261130
+      - security/harden-local-bridge
   workflow_dispatch:
 
 permissions:
