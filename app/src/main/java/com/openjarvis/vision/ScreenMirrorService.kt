@@ -3,6 +3,7 @@ package com.openjarvis.vision
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -138,6 +139,7 @@ class ScreenMirrorService : Service() {
         projection = null
         activeProjection?.stop()
         capturing.set(false)
+        PhoneVrActivity.latestScreenFrame = null
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
 
@@ -153,6 +155,16 @@ class ScreenMirrorService : Service() {
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentTitle("SK Vision screen capture active")
             .setContentText("Android screen sharing is active. Tap Stop in SK Vision to end it.")
+            .addAction(
+                android.R.drawable.ic_media_pause,
+                "Stop sharing",
+                PendingIntent.getService(
+                    this,
+                    NOTIFICATION_ID,
+                    Intent(this, ScreenMirrorService::class.java).setAction(ACTION_STOP),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            )
             .setOngoing(true)
             .build()
 
