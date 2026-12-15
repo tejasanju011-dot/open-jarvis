@@ -12,7 +12,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.weight
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.padding
@@ -82,10 +83,21 @@ class MainActivity : ComponentActivity() {
                     )
                 } else {
                     Column(modifier = Modifier.fillMaxSize()) {
-                        Button(
-                            onClick = { startActivity(Intent(this@MainActivity, com.openjarvis.vision.PhoneVrActivity::class.java)) },
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-                        ) { Text("Open SK Vision VR") }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = { /* Routine Mode is the current native Jarvis home. */ },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Routine Mode") }
+                            Button(
+                                onClick = {
+                                    startActivity(Intent(this@MainActivity, com.openjarvis.vision.PhoneVrActivity::class.java))
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Vision Mode · SK Vision") }
+                        }
                         DashboardScreen(
                             onStartOverlay = { startOverlayService() },
                             onOpenSettings = { openSettings() },
