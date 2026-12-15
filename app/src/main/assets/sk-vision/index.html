@@ -35,10 +35,10 @@ button.primary{background:#0e7490;border-color:#67e8f9}
 <button id="exit" onclick="closeVr()">Exit VR</button><div id="reticle"></div>
 <div id="stereo">
  <section class="eye"><div class="scene">
-  <div class="lens"><div class="brand"><span>OPENJARVIS · SK VISION</span><span>LEFT EYE</span></div><h1>Phone VR workspace</h1><p>Head-tracked stereo shell for a phone inserted into a basic VR viewer.</p><div class="apps" id="appsL"></div><div class="actions"><input id="urlL" placeholder="https://example.com"><button class="primary" onclick="openWeb('L')">Open web</button></div><div class="webview"><iframe id="webL" title="Web workspace"></iframe></div><div id="statusL">Starting sensors…</div></div>
+  <div class="lens"><div class="brand"><span>OPENJARVIS · SK VISION</span><span>LEFT EYE</span></div><h1>Phone VR workspace</h1><p>Head-tracked stereo shell for a phone inserted into a basic VR viewer.</p><div class="apps" id="appsL"></div><div class="actions"><input id="urlL" placeholder="https://example.com"><button class="primary" onclick="openWeb('L')">Open web</button></div><div id="statusL">Starting sensors…</div></div>
  </div></section>
  <section class="eye"><div class="scene">
-  <div class="lens"><div class="brand"><span>OPENJARVIS · SK VISION</span><span>RIGHT EYE</span></div><h1>Phone VR workspace</h1><p>Same scene in both eyes for comfortable stereoscopic viewing.</p><div class="apps" id="appsR"></div><div class="actions"><input id="urlR" placeholder="https://example.com"><button class="primary" onclick="openWeb('R')">Open web</button></div><div class="webview"><iframe id="webR" title="Web workspace"></iframe></div><div id="statusR">Waiting for device sensor data…</div><div class="actions"><button onclick="startCamera()">Enable camera</button><button onclick="stopCamera()">Hide camera</button><button onclick="refreshApps()">Refresh apps</button></div><div id="camHint">Camera is off until you grant permission.</div><p>Native app launch currently switches away from VR; independent native app windows are not yet supported.</p></div>
+  <div class="lens"><div class="brand"><span>OPENJARVIS · SK VISION</span><span>RIGHT EYE</span></div><h1>Phone VR workspace</h1><p>Same scene in both eyes for comfortable stereoscopic viewing.</p><div class="apps" id="appsR"></div><div class="actions"><input id="urlR" placeholder="https://example.com"><button class="primary" onclick="openWeb('R')">Open web</button></div><div id="statusR">Waiting for device sensor data…</div><div class="actions"><button onclick="startCamera()">Enable camera</button><button onclick="stopCamera()">Hide camera</button><button onclick="refreshApps()">Refresh apps</button></div><div id="camHint">Camera is off until you grant permission.</div><p>Native app launch currently switches away from VR; independent native app windows are not yet supported.</p></div>
  </div></section>
 </div>
 <script>
@@ -61,7 +61,7 @@ async function startCamera(){
  catch(e){$('camHint').textContent='Camera unavailable: '+e.name+' · '+e.message;}
 }
 function stopCamera(){const s=$('camera').srcObject;if(s)s.getTracks().forEach(t=>t.stop());$('camera').srcObject=null;$('camera').style.opacity='.0';$('camHint').textContent='Camera view stopped.';}
-function openWeb(side){const input=$(side==='L'?'urlL':'urlR');let value=input.value.trim();if(!value)return;if(!/^https?:\/\//i.test(value))value='https://'+value;$('webL').src=value;$('webR').src=value;$('statusL').textContent='Web panel loaded where the site permits embedding.';$('statusR').textContent='Web panel loaded where the site permits embedding.';}
+function openWeb(side){const input=$(side==='L'?'urlL':'urlR');let value=input.value.trim();if(!value)return;if(!/^https?:\/\//i.test(value))value='https://'+value;const opened=JarvisVR.openWeb(value);$('statusL').textContent=opened?'Opening link in your browser; return to Jarvis to resume VR.':'Could not open this link.';$('statusR').textContent=$('statusL').textContent;}
 window.skSetPose=(yaw,pitch,roll)=>{
  const p=Math.max(-25,Math.min(25,pitch));const r=Math.max(-25,Math.min(25,roll));
  document.querySelectorAll('.scene').forEach((el,i)=>{const sign=i===0?1:-1;el.style.transform='translate3d('+(sign*(5+yaw*.025))+'px,'+(-p*.12)+'px,0) rotate('+(-r*.025)+'deg)';});
