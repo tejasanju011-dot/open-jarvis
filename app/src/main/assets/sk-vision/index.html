@@ -142,7 +142,7 @@ function captureHands(){
  window.onJarvisHands=function(id,result){
   if(id!==callback)return;handRequestPending=false;
   if(result.error){$('handsL').textContent='Hand tracking error: '+result.error;$('handsR').textContent=$('handsL').textContent;return;}
-  const summary='Detected hands: '+result.handCount+'\\n'+(result.hands||[]).map((hand,i)=>'Hand '+(i+1)+' ('+hand.handedness+'): '+hand.landmarks.length+' landmarks').join('\\n');
+  const summaries=(result.hands||[]).map((hand,i)=>{const points=hand.landmarks||[];const thumb=points[4],index=points[8];const pinch=thumb&&index&&Math.hypot(thumb.x-index.x,thumb.y-index.y)<0.055;return 'Hand '+(i+1)+' ('+hand.handedness+'): '+points.length+' landmarks · '+(pinch?'PINCH':'open');});const summary='Detected hands: '+result.handCount+'\\n'+summaries.join('\\n');
   $('handsL').textContent=summary;$('handsR').textContent=summary;
  };
  JarvisVR.detectHands(data,callback);
