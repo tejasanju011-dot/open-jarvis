@@ -26,18 +26,15 @@ export default {
       return json({ status: "ok", service: "openjarvis-diagnostics-bridge", mode: "read-only" });
     }
 
-    // A share token is a random, short-lived, single-use capability for one report.
-    // It is intentionally the only unauthenticated route and grants no write/control access.
     const shareMatch = url.pathname.match(/^\/v1\/share\/([a-f0-9]{64})$/);
     if (request.method === "GET" && shareMatch) {
       const shareKey = `share:${shareMatch[1]}`;
       const shareRecord = await env.JARVIS_DIAGNOSTICS.get(shareKey);
       if (!shareRecord) return json({ error: "share_link_expired_or_used" }, 410);
+      // Delete the capability before returning its captured snapshot.
       await env.JARVIS_DIAGNOSTICS.delete(shareKey);
-      const latest = await env.JARVIS_DIAGNOSTICS.get("latest");
-      if (!latest) return json({ error: "no_diagnostics_uploaded" }, 404);
-      const report = JSON.parse(latest);
-      return new Response(report.body || "", {
+      const share = JSON.parse(shareRecord);
+      return new Response(share.reportBody, {
         headers: {
           "content-type": "text/plain; charset=utf-8",
           "cache-control": "no-store, max-age=0",
@@ -55,11 +52,7 @@ export default {
       if (!body.trim() || new TextEncoder().encode(body).length > MAX_BYTES) {
         return json({ error: "invalid_or_too_large_payload" }, 413);
       }
-      const record = {
-        receivedAt: new Date().toISOString(),
-        contentType: "text/plain",
-        body
-      };
+      const record = { receivedAt: new Date().toISOString(), contentType: "text/plain", body };
       await env.JARVIS_DIAGNOSTICS.put("latest", JSON.stringify(record), { expirationTtl: 60 * 60 * 24 * 7 });
       return json({ status: "stored", receivedAt: record.receivedAt });
     }
@@ -67,10 +60,15 @@ export default {
     if (request.method === "POST" && url.pathname === "/v1/diagnostics/share") {
       const latest = await env.JARVIS_DIAGNOSTICS.get("latest");
       if (!latest) return json({ error: "no_diagnostics_uploaded" }, 404);
+      const report = JSON.parse(latest);
       const bytes = new Uint8Array(32);
       crypto.getRandomValues(bytes);
       const token = Array.from(bytes, value => value.toString(16).padStart(2, "0")).join("");
-      await env.JARVIS_DIAGNOSTICS.put(`share:${token}`, JSON.stringify({ createdAt: new Date().toISOString() }), { expirationTtl: 300 });
+      await env.JARVIS_DIAGNOSTICS.put(
+        `share:${token}`,
+        JSON.stringify({ createdAt: new Date().toISOString(), reportBody: report.body }),
+        { expirationTtl: 300 }
+      );
       return json({ status: "created", expiresInSeconds: 300, shareUrl: `${url.origin}/v1/share/${token}` });
     }
 
