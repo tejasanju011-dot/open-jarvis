@@ -38,14 +38,14 @@ button.primary{background:#0e7490;border-color:#67e8f9}
 #url{flex:1;min-width:80px}
 #status{font-size:clamp(9px,1.1vw,13px);color:#8bdff1;margin-top:8px}
 #camHint{font-size:clamp(8px,1vw,12px);color:#91a7bf}
-.gaze-reticle{position:fixed;top:50%;width:18px;height:18px;border:2px solid #8ff;border-radius:50%;transform:translate(-50%,-50%);z-index:11;opacity:.85;pointer-events:none;box-shadow:0 0 12px #67e8f9}.gaze-reticle.left{left:25%}.gaze-reticle.right{left:75%}.gaze-target{outline:2px solid #67e8f9!important;outline-offset:3px;filter:brightness(1.25)}#gazeHint{position:fixed;left:50%;top:calc(50% + 22px);transform:translateX(-50%);z-index:11;padding:4px 8px;border-radius:8px;background:#061525cc;color:#bff7ff;font-size:10px;pointer-events:none}
+.hand-cursor{position:fixed;left:50%;top:50%;width:12px;height:12px;border:2px solid #a7f3d0;border-radius:50%;z-index:13;pointer-events:none;box-shadow:0 0 10px #34d399;display:none}.gaze-reticle{position:fixed;top:50%;width:18px;height:18px;border:2px solid #8ff;border-radius:50%;transform:translate(-50%,-50%);z-index:11;opacity:.85;pointer-events:none;box-shadow:0 0 12px #67e8f9}.gaze-reticle.left{left:25%}.gaze-reticle.right{left:75%}.gaze-target{outline:2px solid #67e8f9!important;outline-offset:3px;filter:brightness(1.25)}#gazeHint{position:fixed;left:50%;top:calc(50% + 22px);transform:translateX(-50%);z-index:11;padding:4px 8px;border-radius:8px;background:#061525cc;color:#bff7ff;font-size:10px;pointer-events:none}
 #gazeProgress{position:fixed;left:50%;top:50%;width:28px;height:28px;transform:translate(-50%,-50%);z-index:12;pointer-events:none;border-radius:50%;border:3px solid transparent;border-top-color:#67e8f9;opacity:0}#exit{position:fixed;right:8px;top:8px;z-index:8;font-size:11px;padding:7px 10px}
 @media(max-width:520px){.lens{padding:9px;border-radius:13px}.apps{grid-template-columns:repeat(2,minmax(0,1fr))}.scene{gap:6px}}
 </style>
 </head>
 <body>
 <video id="camera" autoplay muted playsinline></video><div id="shade"></div>
-<button id="exit" data-gaze="off" onclick="closeVr()">Exit VR</button><button id="calibrate" data-gaze="off" onclick="toggleCalibration()">Calibrate</button><section id="calPanel" hidden><strong>Headset calibration</strong><p>Adjust the display for your viewer. Changes are saved on this device.</p><div class="cal-row"><label for="ipd">Eye separation</label><output id="ipdValue">12 px</output><input id="ipd" type="range" min="0" max="36" value="12"></div><div class="cal-row"><label for="vertical">Vertical alignment</label><output id="verticalValue">0 px</output><input id="vertical" type="range" min="-24" max="24" value="0"></div><div class="cal-row"><label for="scale">Display scale</label><output id="scaleValue">100%</output><input id="scale" type="range" min="85" max="115" value="100"></div><div class="cal-actions"><button onclick="resetCalibration()">Reset</button><button class="primary" onclick="toggleCalibration()">Done</button></div></section><div class="gaze-reticle left"></div><div class="gaze-reticle right"></div><div id="gazeProgress"></div><div id="gazeHint">Look at a control to focus</div>
+<button id="exit" data-gaze="off" onclick="closeVr()">Exit VR</button><button id="calibrate" data-gaze="off" onclick="toggleCalibration()">Calibrate</button><section id="calPanel" hidden><strong>Headset calibration</strong><p>Adjust the display for your viewer. Changes are saved on this device.</p><div class="cal-row"><label for="ipd">Eye separation</label><output id="ipdValue">12 px</output><input id="ipd" type="range" min="0" max="36" value="12"></div><div class="cal-row"><label for="vertical">Vertical alignment</label><output id="verticalValue">0 px</output><input id="vertical" type="range" min="-24" max="24" value="0"></div><div class="cal-row"><label for="scale">Display scale</label><output id="scaleValue">100%</output><input id="scale" type="range" min="85" max="115" value="100"></div><div class="cal-actions"><button onclick="resetCalibration()">Reset</button><button class="primary" onclick="toggleCalibration()">Done</button></div></section><div class="hand-cursor"></div><div class="gaze-reticle left"></div><div class="gaze-reticle right"></div><div id="gazeProgress"></div><div id="gazeHint">Look at a control to focus</div>
 <div id="stereo">
  <section class="eye"><div class="scene">
   <div class="lens"><div class="brand"><span>OPENJARVIS · SK VISION</span><span>LEFT EYE</span></div><h1>Phone VR workspace</h1><p>Head-tracked stereo shell for a phone inserted into a basic VR viewer.</p><div class="apps" id="appsL"></div><div class="actions"><input id="urlL" placeholder="https://example.com"><button class="primary" onclick="openWeb('L')">Open web</button><button onclick="openWebPanel()">2-eye panel</button></div><div id="statusL">Starting sensors…</div><div class="jarvis-command"><input id="commandL" aria-label="Jarvis command" placeholder="Ask Jarvis to do something"><button class="primary" onclick="sendJarvisCommand()">Ask</button></div><div class="agent-status" id="agentStatusL">Jarvis ready</div><div class="actions"><button onclick="startScreenMirror()">Share phone screen</button><button onclick="stopScreenMirror()">Stop sharing</button></div><img id="screenMirrorL" class="mirror-preview" hidden alt="Captured phone screen preview"><div id="mirrorStatusL" class="agent-status">Screen sharing is off.</div>
@@ -108,6 +108,23 @@ function enablePanelDragging(){
  });
 }
 let ocrSequence=0,handSequence=0,handTrackingTimer=null,handRequestPending=false;
+let pinchFrames=0,pinchLatched=false,lastPinchAction=0;
+function processHandGestures(result){
+ const primary=(result.hands||[])[0];
+ if(!primary){pinchFrames=0;pinchLatched=false;document.querySelectorAll('.hand-cursor').forEach(el=>el.style.display='none');return;}
+ const points=primary.landmarks||[],thumb=points[4],index=points[8];
+ if(!thumb||!index)return;
+ document.querySelectorAll('.hand-cursor').forEach(el=>{el.style.display='block';el.style.left=(50+(index.x-.5)*42)+'%';el.style.top=(50+(index.y-.5)*42)+'%';});
+ const pinching=Math.hypot(thumb.x-index.x,thumb.y-index.y)<0.055;
+ pinchFrames=pinching?pinchFrames+1:0;
+ if(pinchFrames>=2&&!pinchLatched&&Date.now()-lastPinchAction>900){
+  pinchLatched=true;lastPinchAction=Date.now();
+  const target=gazeCandidate;
+  if(target&&target.isConnected&&!target.disabled){target.click();$('gazeHint').textContent='Pinch selected';}
+  else $('gazeHint').textContent='Pinch detected · look at a control first';
+ }
+ if(!pinching)pinchLatched=false;
+}
 function captureAndRead(){
  const video=$('camera');
  if(!video.srcObject||video.readyState<2){$('visionStatus').textContent='Enable the rear 1× camera first.';return;}
@@ -127,7 +144,7 @@ function toggleHandTracking(){
 }
 function stopHandTracking(){
  if(handTrackingTimer){clearInterval(handTrackingTimer);handTrackingTimer=null;}
- handRequestPending=false;
+ handRequestPending=false;pinchFrames=0;pinchLatched=false;document.querySelectorAll('.hand-cursor').forEach(el=>el.style.display='none');
  if($('handToggleL'))$('handToggleL').textContent='Start hand tracking';
  if($('handToggleR'))$('handToggleR').textContent='Start hand tracking';
 }
@@ -142,6 +159,7 @@ function captureHands(){
  window.onJarvisHands=function(id,result){
   if(id!==callback)return;handRequestPending=false;
   if(result.error){$('handsL').textContent='Hand tracking error: '+result.error;$('handsR').textContent=$('handsL').textContent;return;}
+  processHandGestures(result);
   const summaries=(result.hands||[]).map((hand,i)=>{const points=hand.landmarks||[];const thumb=points[4],index=points[8];const pinch=thumb&&index&&Math.hypot(thumb.x-index.x,thumb.y-index.y)<0.055;return 'Hand '+(i+1)+' ('+hand.handedness+'): '+points.length+' landmarks · '+(pinch?'PINCH':'open');});const summary='Detected hands: '+result.handCount+'\\n'+summaries.join('\\n');
   $('handsL').textContent=summary;$('handsR').textContent=summary;
  };
