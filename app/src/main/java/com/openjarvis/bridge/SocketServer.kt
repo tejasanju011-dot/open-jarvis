@@ -119,12 +119,12 @@ class SocketServer(
         val provider = try { agentCore.getCurrentProviderName() } catch (_: Exception) { "unknown" }
         val statusJson = buildString {
             append("{")
-            append("\\"requestId\\":\\"${SocketProtocol.escapeJson(requestId)}\\",")
-            append("\\"status\\":\\"done\\",")
-            append("\\"result\\":{")
-            append("\\"service\\":\\"running\\",")
-            append("\\"accessibility\\":${accessibilityEnabled},")
-            append("\\"provider\\":\\"${SocketProtocol.escapeJson(provider)}\\"")
+            append("\"requestId\":\"${SocketProtocol.escapeJson(requestId)}\",")
+            append("\"status\":\"done\",")
+            append("\"result\":{")
+            append("\"service\":\"running\",")
+            append("\"accessibility\":${accessibilityEnabled},")
+            append("\"provider\":\"${SocketProtocol.escapeJson(provider)}\"")
             append("}}")
         }
         writer.println(statusJson)
