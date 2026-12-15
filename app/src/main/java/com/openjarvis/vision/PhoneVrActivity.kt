@@ -39,6 +39,7 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 class PhoneVrActivity : Activity(), SensorEventListener {
     private lateinit var webView: WebView
     private val agentCore: AgentCore by lazy { (application as OpenJarvisApplication).agentCore }
+    private val handTrackingEngine: HandTrackingEngine by lazy { HandTrackingEngine(this) }
     private lateinit var sensorManager: SensorManager
     private var pendingCameraRequest: PermissionRequest? = null
     private val rotationMatrix = FloatArray(9)
@@ -47,6 +48,7 @@ class PhoneVrActivity : Activity(), SensorEventListener {
     private var hasPoseSample = false
     private var lastPoseTimestamp = 0L
     private var lastWebPoseTimestamp = 0L
+    private var handTrackingEngineInitialized = false
 
     companion object {
         @Volatile var latestScreenFrame: String? = null
@@ -136,6 +138,7 @@ class PhoneVrActivity : Activity(), SensorEventListener {
 
     override fun onDestroy() {
         stopScreenMirror()
+        if (handTrackingEngineInitialized) handTrackingEngine.close()
         pendingCameraRequest?.deny()
         pendingCameraRequest = null
         webView.removeJavascriptInterface("JarvisVR")
@@ -238,6 +241,31 @@ class PhoneVrActivity : Activity(), SensorEventListener {
     }
 
     private inner class VrBridge {
+        @JavascriptInterface
+        fun detectHands(base64Image: String, callbackId: String) {
+            if (base64Image.isBlank() || base64Image.length > 4_000_000 || !callbackId.matches(Regex("[A-Za-z0-9_-]{1,80}"))) {
+                val error = JSONObject().put("error", "Image too large or invalid")
+                runOnUiThread { webView.evaluateJavascript("window.onJarvisHands && window.onJarvisHands('${callbackId}', ${error})", null) }
+                return
+            }
+            try {
+                val bytes = Base64.decode(base64Image, Base64.DEFAULT)
+                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    ?: throw IllegalArgumentException("Could not decode camera frame")
+                handTrackingEngineInitialized = true
+                val result = handTrackingEngine.detect(bitmap)
+                bitmap.recycle()
+                runOnUiThread {
+                    webView.evaluateJavascript("window.onJarvisHands && window.onJarvisHands('${callbackId}', $result)", null)
+                }
+            } catch (error: Exception) {
+                val message = JSONObject().put("error", error.message ?: "Hand tracking failed")
+                runOnUiThread {
+                    webView.evaluateJavascript("window.onJarvisHands && window.onJarvisHands('${callbackId}', $message)", null)
+                }
+            }
+        }
+
         @JavascriptInterface
         fun listApps(): String {
             val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
