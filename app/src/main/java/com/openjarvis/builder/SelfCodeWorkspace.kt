@@ -86,24 +86,33 @@ class SelfCodeWorkspace(context: Context) {
     }
 
     /**
-     * Export is a separate, explicit approval step. It copies a proposal to
-     * app-private cache for a later user-controlled review/export flow.
-     * It never overwrites installed app code or runs the proposed code.
+     * Copies a proposal into an app-private review area.
+     *
+     * This operation is not an approval, installation, merge, or execution.
+     * The caller must present the proposal and its SHA-256 to the user for
+     * review. The exported file remains inert data and never changes the APK.
      */
-    fun approveAndExport(id: String, userApproved: Boolean): File {
-        require(userApproved) { "User approval is required before exporting code" }
+    fun exportForReview(id: String): File {
         val proposal = readProposal(id)
-        val exportDir = File(root, "approved_exports").canonicalFile
+        val exportDir = File(root, "review_exports").canonicalFile
         exportDir.mkdirs()
         val output = File(exportDir, "${id}_${File(proposal.relativePath).name}").canonicalFile
         require(output.path.startsWith(exportDir.path + File.separator))
 
-        val backup = File(backups, "${id}.bak")
-        if (output.exists()) output.copyTo(backup, overwrite = true)
         File(output.parentFile, output.name).writeText(proposal.content, Charsets.UTF_8)
-
-        appendAudit("USER_APPROVED_EXPORT id=$id path=${proposal.relativePath}")
+        appendAudit("REVIEW_EXPORT_CREATED id=$id path=${proposal.relativePath} sha256=${proposal.sha256}")
         return output
+    }
+
+    /**
+     * Compatibility wrapper for older callers. The Boolean is only a UI-level
+     * confirmation signal; it is not a security credential or proof of identity.
+     * New code should call exportForReview and implement confirmation in UI.
+     */
+    @Deprecated("Use exportForReview(); exporting does not approve or execute code.")
+    fun approveAndExport(id: String, userApproved: Boolean): File {
+        require(userApproved) { "Explicit user confirmation is required before exporting code" }
+        return exportForReview(id)
     }
 
     fun status(): WorkspaceStatus {
