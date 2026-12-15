@@ -27,6 +27,7 @@ import com.openjarvis.OpenJarvisApplication
 import com.openjarvis.agent.AgentCore
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.Executors
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -48,7 +49,8 @@ class PhoneVrActivity : Activity(), SensorEventListener {
     private var hasPoseSample = false
     private var lastPoseTimestamp = 0L
     private var lastWebPoseTimestamp = 0L
-    private var handTrackingEngineInitialized = false
+    @Volatile private var handTrackingEngineInitialized = false
+    private val handTrackingExecutor = Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "sk-vision-hand-tracking").apply { isDaemon = true } }
 
     companion object {
         @Volatile var latestScreenFrame: String? = null
@@ -138,7 +140,8 @@ class PhoneVrActivity : Activity(), SensorEventListener {
 
     override fun onDestroy() {
         stopScreenMirror()
-        if (handTrackingEngineInitialized) handTrackingEngine.close()
+        handTrackingExecutor.execute { if (handTrackingEngineInitialized) handTrackingEngine.close() }
+        handTrackingExecutor.shutdown()
         pendingCameraRequest?.deny()
         pendingCameraRequest = null
         webView.removeJavascriptInterface("JarvisVR")
@@ -249,19 +252,36 @@ class PhoneVrActivity : Activity(), SensorEventListener {
                 return
             }
             try {
-                val bytes = Base64.decode(base64Image, Base64.DEFAULT)
-                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                    ?: throw IllegalArgumentException("Could not decode camera frame")
-                handTrackingEngineInitialized = true
-                val result = handTrackingEngine.detect(bitmap)
-                bitmap.recycle()
-                runOnUiThread {
-                    webView.evaluateJavascript("window.onJarvisHands && window.onJarvisHands('${callbackId}', $result)", null)
+                handTrackingExecutor.execute {
+                    var bitmap: android.graphics.Bitmap? = null
+                    try {
+                        val bytes = Base64.decode(base64Image, Base64.DEFAULT)
+                        bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                            ?: throw IllegalArgumentException("Could not decode camera frame")
+                        handTrackingEngineInitialized = true
+                        val result = handTrackingEngine.detect(bitmap)
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) {
+                                webView.evaluateJavascript("window.onJarvisHands && window.onJarvisHands('${callbackId}', $result)", null)
+                            }
+                        }
+                    } catch (error: Exception) {
+                        val message = JSONObject().put("error", error.message ?: "Hand tracking failed")
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) {
+                                webView.evaluateJavascript("window.onJarvisHands && window.onJarvisHands('${callbackId}', $message)", null)
+                            }
+                        }
+                    } finally {
+                        bitmap?.recycle()
+                    }
                 }
-            } catch (error: Exception) {
-                val message = JSONObject().put("error", error.message ?: "Hand tracking failed")
+            } catch (error: java.util.concurrent.RejectedExecutionException) {
+                val message = JSONObject().put("error", "Hand tracking is shutting down")
                 runOnUiThread {
-                    webView.evaluateJavascript("window.onJarvisHands && window.onJarvisHands('${callbackId}', $message)", null)
+                    if (!isFinishing && !isDestroyed) {
+                        webView.evaluateJavascript("window.onJarvisHands && window.onJarvisHands('${callbackId}', $message)", null)
+                    }
                 }
             }
         }
