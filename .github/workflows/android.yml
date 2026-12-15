@@ -23,6 +23,14 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
+      - name: Set up Node.js for Worker tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run remote diagnostics Worker security tests
+        run: npm test --prefix remote-bridge/worker
+
       - name: Set up Java
         uses: actions/setup-java@v5
         with:
