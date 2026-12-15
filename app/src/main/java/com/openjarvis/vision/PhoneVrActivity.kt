@@ -2,6 +2,7 @@ package com.openjarvis.vision
 
 import android.Manifest
 import android.app.Activity
+import android.media.projection.MediaProjectionManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -48,6 +49,8 @@ class PhoneVrActivity : Activity(), SensorEventListener {
     private var lastWebPoseTimestamp = 0L
 
     companion object {
+        @Volatile var latestScreenFrame: String? = null
+        private const val REQUEST_SCREEN_CAPTURE = 7302
         private const val REQUEST_CAMERA = 7301
         private const val POSE_SMOOTHING_SECONDS = 0.055
         private const val MIN_WEB_POSE_INTERVAL_NS = 33_000_000L
@@ -119,6 +122,10 @@ class PhoneVrActivity : Activity(), SensorEventListener {
             sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
         }
         webView.onResume()
+        latestScreenFrame?.let { frame ->
+            val safeFrame = JSONObject.quote(frame)
+            webView.evaluateJavascript("window.skShowScreenFrame && window.skShowScreenFrame($safeFrame);", null)
+        }
     }
 
     override fun onPause() {
@@ -128,6 +135,7 @@ class PhoneVrActivity : Activity(), SensorEventListener {
     }
 
     override fun onDestroy() {
+        stopScreenMirror()
         pendingCameraRequest?.deny()
         pendingCameraRequest = null
         webView.removeJavascriptInterface("JarvisVR")
@@ -194,6 +202,38 @@ class PhoneVrActivity : Activity(), SensorEventListener {
                 request.deny()
                 Toast.makeText(this, "Camera permission is needed for passthrough.", Toast.LENGTH_LONG).show()
             }
+        }
+    }
+
+    @Deprecated("Use Activity Result APIs in a future cleanup")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_SCREEN_CAPTURE) return
+        if (resultCode == RESULT_OK && data != null) {
+            val service = Intent(this, ScreenMirrorService::class.java).apply {
+                action = ScreenMirrorService.ACTION_START
+                putExtra(ScreenMirrorService.EXTRA_RESULT_CODE, resultCode)
+                putExtra(ScreenMirrorService.EXTRA_RESULT_DATA, data)
+            }
+            ContextCompat.startForegroundService(this, service)
+            Toast.makeText(this, "Screen sharing started. Android's capture indicator will remain visible.", Toast.LENGTH_LONG).show()
+        } else {
+            Toast.makeText(this, "Screen sharing was not allowed.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun requestScreenMirror() {
+        runOnUiThread {
+            val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_SCREEN_CAPTURE)
+        }
+    }
+
+    private fun stopScreenMirror() {
+        stopService(Intent(this, ScreenMirrorService::class.java).setAction(ScreenMirrorService.ACTION_STOP))
+        latestScreenFrame = null
+        if (::webView.isInitialized && !isFinishing) {
+            webView.evaluateJavascript("window.skClearScreenFrame && window.skClearScreenFrame();", null)
         }
     }
 
@@ -277,6 +317,12 @@ class PhoneVrActivity : Activity(), SensorEventListener {
 
         @JavascriptInterface
         fun getAgentStatus(): String = agentCore.state.value.toString().take(500)
+
+        @JavascriptInterface
+        fun requestScreenMirror() { this@PhoneVrActivity.requestScreenMirror() }
+
+        @JavascriptInterface
+        fun stopScreenMirror() { this@PhoneVrActivity.stopScreenMirror() }
 
         @JavascriptInterface
         fun closeVr() = runOnUiThread { finish() }
