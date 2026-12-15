@@ -108,14 +108,29 @@ function enablePanelDragging(){
  });
 }
 let ocrSequence=0,handSequence=0,handTrackingTimer=null,handRequestPending=false;
-let pinchFrames=0,pinchLatched=false,lastPinchAction=0;
+let pinchFrames=0,pinchLatched=false,lastPinchAction=0,lastGesture='',gestureFrames=0;
+function pointDistance(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
+function classifyHandGesture(points){
+ if(!points||points.length<21)return 'Unknown';
+ const wrist=points[0];
+ const fingerPairs=[[8,6],[12,10],[16,14],[20,18]];
+ const extended=fingerPairs.map(([tip,pip])=>pointDistance(wrist,points[tip])>pointDistance(wrist,points[pip])*1.12);
+ const count=extended.filter(Boolean).length;
+ const thumbExtended=pointDistance(wrist,points[4])>pointDistance(wrist,points[2])*1.12;
+ if(count===4)return 'Open palm';
+ if(count===0&&!thumbExtended)return 'Fist';
+ if(extended[0]&&extended[1]&&!extended[2]&&!extended[3])return 'Peace sign';
+ if(extended[0]&&!extended[1]&&!extended[2]&&!extended[3])return 'Point';
+ if(count===0&&thumbExtended)return 'Thumbs up';
+ return 'Unclassified';
+}
 function processHandGestures(result){
  const primary=(result.hands||[])[0];
- if(!primary){pinchFrames=0;pinchLatched=false;document.querySelectorAll('.hand-cursor').forEach(el=>el.style.display='none');return;}
+ if(!primary){pinchFrames=0;pinchLatched=false;lastGesture='';gestureFrames=0;document.querySelectorAll('.hand-cursor').forEach(el=>el.style.display='none');return 'No hand';}
  const points=primary.landmarks||[],thumb=points[4],index=points[8];
- if(!thumb||!index)return;
+ if(!thumb||!index)return 'Unknown';
  document.querySelectorAll('.hand-cursor').forEach(el=>{el.style.display='block';el.style.left=(50+(index.x-.5)*42)+'%';el.style.top=(50+(index.y-.5)*42)+'%';});
- const pinching=Math.hypot(thumb.x-index.x,thumb.y-index.y)<0.055;
+ const pinching=pointDistance(thumb,index)<0.055;
  pinchFrames=pinching?pinchFrames+1:0;
  if(pinchFrames>=2&&!pinchLatched&&Date.now()-lastPinchAction>900){
   pinchLatched=true;lastPinchAction=Date.now();
@@ -124,6 +139,10 @@ function processHandGestures(result){
   else $('gazeHint').textContent='Pinch detected · look at a control first';
  }
  if(!pinching)pinchLatched=false;
+ const gesture=classifyHandGesture(points);
+ gestureFrames=gesture===lastGesture?gestureFrames+1:1;
+ lastGesture=gesture;
+ return gestureFrames>=3?gesture:'Recognizing…';
 }
 function captureAndRead(){
  const video=$('camera');
@@ -159,8 +178,8 @@ function captureHands(){
  window.onJarvisHands=function(id,result){
   if(id!==callback)return;handRequestPending=false;
   if(result.error){$('handsL').textContent='Hand tracking error: '+result.error;$('handsR').textContent=$('handsL').textContent;return;}
-  processHandGestures(result);
-  const summaries=(result.hands||[]).map((hand,i)=>{const points=hand.landmarks||[];const thumb=points[4],index=points[8];const pinch=thumb&&index&&Math.hypot(thumb.x-index.x,thumb.y-index.y)<0.055;return 'Hand '+(i+1)+' ('+hand.handedness+'): '+points.length+' landmarks · '+(pinch?'PINCH':'open');});const summary='Detected hands: '+result.handCount+'\\n'+summaries.join('\\n');
+  const gesture=processHandGestures(result);
+  const summaries=(result.hands||[]).map((hand,i)=>{const points=hand.landmarks||[];const thumb=points[4],index=points[8];const pinch=thumb&&index&&Math.hypot(thumb.x-index.x,thumb.y-index.y)<0.055;return 'Hand '+(i+1)+' ('+hand.handedness+'): '+points.length+' landmarks · '+(pinch?'PINCH':'open');});const summary='Detected hands: '+result.handCount+' · Gesture: '+gesture+'\\n'+summaries.join('\\n');
   $('handsL').textContent=summary;$('handsR').textContent=summary;
  };
  JarvisVR.detectHands(data,callback);
