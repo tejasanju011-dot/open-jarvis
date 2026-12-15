@@ -1,0 +1,170 @@
+package com.openjarvis.vision
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.os.Bundle
+import android.view.View
+import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Toast
+import androidx.core.content.ContextCompat
+import androidx.webkit.WebViewAssetLoader
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Phone-in-headset VR shell. The phone display is split into left/right eye views.
+ * Native Android apps can be discovered and launched, but launching one leaves this
+ * VR Activity; arbitrary third-party app surfaces cannot be embedded by a normal app.
+ */
+class PhoneVrActivity : Activity(), SensorEventListener {
+    private lateinit var webView: WebView
+    private lateinit var sensorManager: SensorManager
+    private var pendingCameraRequest: PermissionRequest? = null
+    private val rotationMatrix = FloatArray(9)
+    private val orientation = FloatArray(3)
+
+    private val assetLoader by lazy {
+        WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        window.decorView.systemUiVisibility = (
+            View.SYSTEM_UI_FLAG_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            )
+
+        sensorManager = getSystemService(SENSOR_SERVICE) as SensorManager
+        webView = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            addJavascriptInterface(VrBridge(), "JarvisVR")
+            webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
+                    assetLoader.shouldInterceptRequest(request.url)
+            }
+            webChromeClient = object : WebChromeClient() {
+                override fun onPermissionRequest(request: PermissionRequest) {
+                    runOnUiThread {
+                        val wantsVideo = request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
+                        if (!wantsVideo) {
+                            request.deny()
+                        } else if (ContextCompat.checkSelfPermission(this@PhoneVrActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                            request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+                        } else {
+                            pendingCameraRequest = request
+                            requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA)
+                        }
+                    }
+                }
+            }
+        }
+        setContentView(webView)
+        webView.loadUrl("https://appassets.androidplatform.net/assets/sk-vision/index.html")
+    }
+
+    override fun onResume() {
+        super.onResume()
+        sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)?.let {
+            sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
+        }
+        webView.onResume()
+    }
+
+    override fun onPause() {
+        sensorManager.unregisterListener(this)
+        webView.onPause()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        pendingCameraRequest?.deny()
+        pendingCameraRequest = null
+        webView.removeJavascriptInterface("JarvisVR")
+        webView.destroy()
+        super.onDestroy()
+    }
+
+    override fun onSensorChanged(event: SensorEvent) {
+        if (event.sensor.type != Sensor.TYPE_ROTATION_VECTOR) return
+        SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
+        SensorManager.getOrientation(rotationMatrix, orientation)
+        val yaw = Math.toDegrees(orientation[0].toDouble())
+        val pitch = Math.toDegrees(orientation[1].toDouble())
+        val roll = Math.toDegrees(orientation[2].toDouble())
+        val js = "window.skSetPose && window.skSetPose($yaw,$pitch,$roll);"
+        runOnUiThread { if (!isFinishing) webView.evaluateJavascript(js, null) }
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+
+    @Deprecated("Use Activity Result APIs in a future cleanup")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_CAMERA) return
+        val request = pendingCameraRequest
+        pendingCameraRequest = null
+        if (request != null) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+            } else {
+                request.deny()
+                Toast.makeText(this, "Camera permission is needed for passthrough.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private inner class VrBridge {
+        @JavascriptInterface
+        fun listApps(): String {
+            val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val apps = packageManager.queryIntentActivities(launcher, 0)
+                .mapNotNull { info ->
+                    val packageName = info.activityInfo?.packageName ?: return@mapNotNull null
+                    if (packageName == packageName@PhoneVrActivity.packageName) return@mapNotNull null
+                    JSONObject().put("packageName", packageName)
+                        .put("label", info.loadLabel(packageManager).toString())
+                        .put("package", packageName)
+                }
+                .sortedBy { it.optString("label").lowercase() }
+            return JSONArray(apps).toString()
+        }
+
+        @JavascriptInterface
+        fun launchApp(packageName: String): Boolean {
+            if (packageName.isBlank() || packageName == this@PhoneVrActivity.packageName) return false
+            val launch = packageManager.getLaunchIntentForPackage(packageName) ?: return false
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runOnUiThread { startActivity(launch) }
+            return true
+        }
+
+        @JavascriptInterface
+        fun closeVr() = runOnUiThread { finish() }
+    }
+
+    companion object {
+        private const val REQUEST_CAMERA = 7301
+    }
+}
