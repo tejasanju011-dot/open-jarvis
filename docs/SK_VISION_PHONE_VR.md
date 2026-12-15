@@ -1,14 +1,14 @@
 # SK Vision for OpenJarvis — phone-in-headset architecture
 
 ## Target hardware
-A phone inserted into a basic stereoscopic VR viewer (no standalone headset operating system or controller assumed). The first target is the OnePlus Nord CE5 / Android 16.
+A phone inserted into a completely passive, offline Shinecon stereoscopic VR viewer. The headset has no Wi-Fi, Bluetooth, USB data, operating system, processor, or independent sensors. The phone provides all processing, display, sensors, camera, audio, and optional internet connectivity. The first target is the OnePlus Nord CE5 / Android 16.
 
 ## What this first integration provides
 - A native Android entry point named **Open SK Vision VR**.
 - Landscape, immersive full-screen mode.
 - Side-by-side left/right eye workspace layout with a small parallax offset.
 - Android rotation-vector sensor forwarding to the workspace.
-- Optional rear-camera passthrough through WebView camera permission.
+- Optional standard rear-camera 1× passthrough through WebView camera permission. The ultrawide 0.6× lens is explicitly not a target; camera labels are inspected after permission and an ordinary rear camera is preferred. Android device reporting can still vary, so physical verification is required.
 - Installed launcher-app discovery and explicit launch handoff.
 - Safe external-browser handoff for web links; remote pages are deliberately not loaded into the privileged WebView.
 
