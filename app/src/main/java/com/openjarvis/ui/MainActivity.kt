@@ -11,6 +11,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.weight
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.*
@@ -77,13 +81,19 @@ class MainActivity : ComponentActivity() {
                         onBack = { showCommandScreen = false }
                     )
                 } else {
-                    DashboardScreen(
-                        onStartOverlay = { startOverlayService() },
-                        onOpenSettings = { openSettings() },
-                        onOpenTasks = { showCommandScreen = true },
-                        graphifyRepo = graphifyRepo,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Button(
+                            onClick = { startActivity(Intent(this@MainActivity, com.openjarvis.vision.PhoneVrActivity::class.java)) },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                        ) { Text("Open SK Vision VR") }
+                        DashboardScreen(
+                            onStartOverlay = { startOverlayService() },
+                            onOpenSettings = { openSettings() },
+                            onOpenTasks = { showCommandScreen = true },
+                            graphifyRepo = graphifyRepo,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }
