@@ -26,7 +26,7 @@ h1{font-size:clamp(20px,3vw,40px);margin:8px 0 4px}p{color:#b8c9dd;margin:4px 0 
 .workspace-card textarea{width:100%;min-height:58px;resize:vertical;font-size:11px}
 .workspace-card output{display:block;white-space:pre-wrap;overflow:auto;max-height:70px;color:#d5e9f7;font-size:10px}
 .workspace-card button{font-size:10px;padding:6px}
-#visionStatus{font-size:10px;color:#a5ddec;margin-top:5px}
+#visionStatus{font-size:10px;color:#a5ddec;margin-top:5px}.mirror-preview{display:block;width:100%;max-height:110px;object-fit:contain;background:#020611;border-radius:8px;margin-top:6px}.mirror-preview[hidden]{display:none}
 
 button,input{font:inherit;border-radius:12px;border:1px solid var(--line);padding:10px 12px;background:#0d2034;color:white}
 .eye .lens{transform:translate(var(--cal-x,0px),var(--cal-y,0px)) scale(var(--cal-scale,1));transform-origin:center center}
@@ -56,7 +56,7 @@ button.primary{background:#0e7490;border-color:#67e8f9}
   </div>
  </div></section>
  <section class="eye"><div class="scene">
-  <div class="lens"><div class="brand"><span>OPENJARVIS · SK VISION</span><span>RIGHT EYE</span></div><h1>Phone VR workspace</h1><p>Same scene in both eyes for comfortable stereoscopic viewing.</p><div class="apps" id="appsR"></div><div class="actions"><input id="urlR" placeholder="https://example.com"><button class="primary" onclick="openWeb('R')">Open web</button></div><div id="statusR">Waiting for device sensor data…</div><div class="jarvis-command"><input id="commandR" aria-label="Jarvis command" placeholder="Jarvis command mirror"><button class="primary" onclick="sendJarvisCommand()">Ask Jarvis</button></div><div class="agent-status" id="agentStatusR">Shared Jarvis agent</div><div class="actions"><button data-gaze="off" onclick="startCamera()">Enable 1× camera</button><button onclick="stopCamera()">Hide camera</button><button onclick="refreshApps()">Refresh apps</button></div><div id="camHint">1× rear camera is off until you grant permission.</div>
+  <div class="lens"><div class="brand"><span>OPENJARVIS · SK VISION</span><span>RIGHT EYE</span></div><h1>Phone VR workspace</h1><p>Same scene in both eyes for comfortable stereoscopic viewing.</p><div class="apps" id="appsR"></div><div class="actions"><input id="urlR" placeholder="https://example.com"><button class="primary" onclick="openWeb('R')">Open web</button></div><div id="statusR">Waiting for device sensor data…</div><div class="jarvis-command"><input id="commandR" aria-label="Jarvis command" placeholder="Jarvis command mirror"><button class="primary" onclick="sendJarvisCommand()">Ask Jarvis</button></div><div class="agent-status" id="agentStatusR">Shared Jarvis agent</div><div class="actions"><button data-gaze="off" onclick="startCamera()">Enable 1× camera</button><button onclick="stopCamera()">Hide camera</button><button onclick="refreshApps()">Refresh apps</button></div><div id="camHint">1× rear camera is off until you grant permission.</div><div class="actions"><button onclick="startScreenMirror()">Share phone screen</button><button onclick="stopScreenMirror()">Stop sharing</button></div><img id="screenMirrorR" class="mirror-preview" hidden alt="Captured phone screen preview"><div id="mirrorStatusR" class="agent-status">Screen sharing is off.</div><div class="actions"><button onclick="startScreenMirror()">Share phone screen</button><button onclick="stopScreenMirror()">Stop sharing</button></div><img id="screenMirrorL" class="mirror-preview" hidden alt="Captured phone screen preview"><div id="mirrorStatusL" class="agent-status">Screen sharing is off.</div>
    <div class="actions"><button onclick="captureAndRead()">Read text with camera</button><button onclick="toggleNotes()">Show/hide notes</button></div>
    <div class="workspace-grid">
     <section class="workspace-card"><header><span>QUICK NOTES</span><span>LOCAL</span></header><textarea id="notesR" placeholder="Your workspace notes…"></textarea><button onclick="saveNotes()">Save notes</button></section>
@@ -80,6 +80,21 @@ function refreshApps(){
 }
 function launchApp(pkg){const ok=JarvisVR.launchApp(pkg);$('statusL').textContent=ok?'Opening Android app. VR view will pause.':'Could not launch this app.';}
 function closeVr(){JarvisVR.closeVr();}
+function startScreenMirror(){
+ $('mirrorStatusL').textContent='Waiting for Android screen-capture consent…';$('mirrorStatusR').textContent=$('mirrorStatusL').textContent;
+ JarvisVR.requestScreenMirror();
+}
+function stopScreenMirror(){
+ JarvisVR.stopScreenMirror();$('screenMirrorL').hidden=true;$('screenMirrorR').hidden=true;
+ $('mirrorStatusL').textContent='Screen sharing stopped.';$('mirrorStatusR').textContent='Screen sharing stopped.';
+}
+window.skShowScreenFrame=function(base64){
+ if(!base64)return;
+ const src='data:image/jpeg;base64,'+base64;
+ ['screenMirrorL','screenMirrorR'].forEach(id=>{const el=$(id);el.src=src;el.hidden=false;});
+ $('mirrorStatusL').textContent='Latest consented screen capture preview.';$('mirrorStatusR').textContent='Latest consented screen capture preview.';
+};
+window.skClearScreenFrame=function(){['screenMirrorL','screenMirrorR'].forEach(id=>{const el=$(id);el.removeAttribute('src');el.hidden=true;});};
 function saveNotes(){const value=$('notesL').value||$('notesR').value;try{localStorage.setItem('skVisionNotes',value);$('notesL').value=value;$('notesR').value=value;$('visionStatus').textContent='Notes saved on this phone.';$('visionStatusR').textContent='Notes saved on this phone.';}catch(e){}}
 function loadNotes(){const value=localStorage.getItem('skVisionNotes')||'';$('notesL').value=value;$('notesR').value=value;}
 function toggleNotes(){document.querySelectorAll('.workspace-grid').forEach(el=>el.hidden=!el.hidden);}
