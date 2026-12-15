@@ -30,20 +30,20 @@ button.primary{background:#0e7490;border-color:#67e8f9}
 #url{flex:1;min-width:80px}
 #status{font-size:clamp(9px,1.1vw,13px);color:#8bdff1;margin-top:8px}
 #camHint{font-size:clamp(8px,1vw,12px);color:#91a7bf}
-#reticle{position:fixed;left:50%;top:50%;width:12px;height:12px;border:1px solid #8ff;border-radius:50%;transform:translate(-50%,-50%);z-index:5;opacity:.6;pointer-events:none}
+#reticle{position:fixed;left:50%;top:50%;width:18px;height:18px;border:2px solid #8ff;border-radius:50%;transform:translate(-50%,-50%);z-index:11;opacity:.85;pointer-events:none;box-shadow:0 0 12px #67e8f9}.gaze-target{outline:2px solid #67e8f9!important;outline-offset:3px;filter:brightness(1.25)}#gazeHint{position:fixed;left:50%;top:calc(50% + 22px);transform:translateX(-50%);z-index:11;padding:4px 8px;border-radius:8px;background:#061525cc;color:#bff7ff;font-size:10px;pointer-events:none}
 #exit{position:fixed;right:8px;top:8px;z-index:8;font-size:11px;padding:7px 10px}
 @media(max-width:520px){.lens{padding:9px;border-radius:13px}.apps{grid-template-columns:repeat(2,minmax(0,1fr))}.scene{gap:6px}}
 </style>
 </head>
 <body>
 <video id="camera" autoplay muted playsinline></video><div id="shade"></div>
-<button id="exit" onclick="closeVr()">Exit VR</button><button id="calibrate" onclick="toggleCalibration()">Calibrate</button><section id="calPanel" hidden><strong>Headset calibration</strong><p>Adjust the display for your viewer. Changes are saved on this device.</p><div class="cal-row"><label for="ipd">Eye separation</label><output id="ipdValue">12 px</output><input id="ipd" type="range" min="0" max="36" value="12"></div><div class="cal-row"><label for="vertical">Vertical alignment</label><output id="verticalValue">0 px</output><input id="vertical" type="range" min="-24" max="24" value="0"></div><div class="cal-row"><label for="scale">Display scale</label><output id="scaleValue">100%</output><input id="scale" type="range" min="85" max="115" value="100"></div><div class="cal-actions"><button onclick="resetCalibration()">Reset</button><button class="primary" onclick="toggleCalibration()">Done</button></div></section><div id="reticle"></div>
+<button id="exit" data-gaze="off" onclick="closeVr()">Exit VR</button><button id="calibrate" data-gaze="off" onclick="toggleCalibration()">Calibrate</button><section id="calPanel" hidden><strong>Headset calibration</strong><p>Adjust the display for your viewer. Changes are saved on this device.</p><div class="cal-row"><label for="ipd">Eye separation</label><output id="ipdValue">12 px</output><input id="ipd" type="range" min="0" max="36" value="12"></div><div class="cal-row"><label for="vertical">Vertical alignment</label><output id="verticalValue">0 px</output><input id="vertical" type="range" min="-24" max="24" value="0"></div><div class="cal-row"><label for="scale">Display scale</label><output id="scaleValue">100%</output><input id="scale" type="range" min="85" max="115" value="100"></div><div class="cal-actions"><button onclick="resetCalibration()">Reset</button><button class="primary" onclick="toggleCalibration()">Done</button></div></section><div id="reticle"></div><div id="gazeHint">Look at a control to focus</div>
 <div id="stereo">
  <section class="eye"><div class="scene">
   <div class="lens"><div class="brand"><span>OPENJARVIS · SK VISION</span><span>LEFT EYE</span></div><h1>Phone VR workspace</h1><p>Head-tracked stereo shell for a phone inserted into a basic VR viewer.</p><div class="apps" id="appsL"></div><div class="actions"><input id="urlL" placeholder="https://example.com"><button class="primary" onclick="openWeb('L')">Open web</button></div><div id="statusL">Starting sensors…</div><div class="jarvis-command"><input id="commandL" aria-label="Jarvis command" placeholder="Ask Jarvis to do something"><button class="primary" onclick="sendJarvisCommand()">Ask</button></div><div class="agent-status" id="agentStatusL">Jarvis ready</div></div>
  </div></section>
  <section class="eye"><div class="scene">
-  <div class="lens"><div class="brand"><span>OPENJARVIS · SK VISION</span><span>RIGHT EYE</span></div><h1>Phone VR workspace</h1><p>Same scene in both eyes for comfortable stereoscopic viewing.</p><div class="apps" id="appsR"></div><div class="actions"><input id="urlR" placeholder="https://example.com"><button class="primary" onclick="openWeb('R')">Open web</button></div><div id="statusR">Waiting for device sensor data…</div><div class="jarvis-command"><input id="commandR" aria-label="Jarvis command" placeholder="Jarvis command mirror"><button class="primary" onclick="sendJarvisCommand()">Ask Jarvis</button></div><div class="agent-status" id="agentStatusR">Shared Jarvis agent</div><div class="actions"><button onclick="startCamera()">Enable camera</button><button onclick="stopCamera()">Hide camera</button><button onclick="refreshApps()">Refresh apps</button></div><div id="camHint">Camera is off until you grant permission.</div><p>Native app launch currently switches away from VR; independent native app windows are not yet supported.</p></div>
+  <div class="lens"><div class="brand"><span>OPENJARVIS · SK VISION</span><span>RIGHT EYE</span></div><h1>Phone VR workspace</h1><p>Same scene in both eyes for comfortable stereoscopic viewing.</p><div class="apps" id="appsR"></div><div class="actions"><input id="urlR" placeholder="https://example.com"><button class="primary" onclick="openWeb('R')">Open web</button></div><div id="statusR">Waiting for device sensor data…</div><div class="jarvis-command"><input id="commandR" aria-label="Jarvis command" placeholder="Jarvis command mirror"><button class="primary" onclick="sendJarvisCommand()">Ask Jarvis</button></div><div class="agent-status" id="agentStatusR">Shared Jarvis agent</div><div class="actions"><button data-gaze="off" onclick="startCamera()">Enable camera</button><button onclick="stopCamera()">Hide camera</button><button onclick="refreshApps()">Refresh apps</button></div><div id="camHint">Camera is off until you grant permission.</div><p>Native app launch currently switches away from VR; independent native app windows are not yet supported.</p></div>
  </div></section>
 </div>
 <script>
@@ -90,6 +90,29 @@ function toggleCalibration(){$("calPanel").hidden=!$("calPanel").hidden;}
 function resetCalibration(){calibration={...calibrationDefaults};applyCalibration();}
 ["ipd","vertical","scale"].forEach(id=>$(id).addEventListener("input",()=>{calibration[id]=Number($(id).value);applyCalibration();}));
 applyCalibration();
+// Gaze dwell selection: focus visible controls for 1 second to activate.
+// Camera permission and exit remain deliberate touch-only actions.
+let gazeCandidate=null,gazeStartedAt=0,gazeActivated=false,lastGazeActivation=0;
+const GAZE_DWELL_MS=1000, GAZE_COOLDOWN_MS=700;
+function updateGaze(){
+ const x=window.innerWidth/2,y=window.innerHeight/2;
+ const hit=document.elementFromPoint(x,y);
+ const target=hit&&hit.closest('button:not([data-gaze="off"]):not(:disabled)');
+ if(target!==gazeCandidate){
+  if(gazeCandidate)gazeCandidate.classList.remove('gaze-target');
+  gazeCandidate=target;gazeStartedAt=performance.now();gazeActivated=false;
+  if(gazeCandidate)gazeCandidate.classList.add('gaze-target');
+ }
+ if(!gazeCandidate){$('gazeHint').textContent='Look at a control to focus';return;}
+ const elapsed=performance.now()-gazeStartedAt;
+ const remaining=Math.max(0,GAZE_DWELL_MS-elapsed);
+ $('gazeHint').textContent=remaining>0?'Hold gaze '+(remaining/1000).toFixed(1)+'s':'Select';
+ if(!gazeActivated&&remaining===0&&performance.now()-lastGazeActivation>GAZE_COOLDOWN_MS){
+  gazeActivated=true;lastGazeActivation=performance.now();gazeCandidate.click();
+  $('gazeHint').textContent='Selected';
+ }
+}
+setInterval(updateGaze,50);
 window.skSetPose=(yaw,pitch,roll)=>{
  const p=Math.max(-25,Math.min(25,pitch));const r=Math.max(-25,Math.min(25,roll));
  document.querySelectorAll('.scene').forEach((el,i)=>{const sign=i===0?1:-1;el.style.transform='translate3d('+(sign*(5+yaw*.025))+'px,'+(-p*.12)+'px,0) rotate('+(-r*.025)+'deg)';});
