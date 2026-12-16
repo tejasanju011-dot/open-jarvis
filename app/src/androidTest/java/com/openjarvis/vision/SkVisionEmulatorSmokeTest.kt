@@ -1,6 +1,5 @@
 package com.openjarvis.vision
 
-import android.app.Activity
 import android.content.Intent
 import android.view.View
 import android.view.ViewGroup
@@ -32,18 +31,24 @@ class SkVisionEmulatorSmokeTest {
             assertNotNull("SK Vision must create its WebView", webView)
             val page = requireNotNull(webView)
 
-            val pageReady = awaitJavascript(page, """
+            // WebView loading is asynchronous; poll readiness rather than evaluating once
+            // immediately after Activity startup.
+            val pageReady = waitForJavascript(page, """
                 document.readyState === 'complete' &&
                 typeof window.skSetPose === 'function' &&
                 typeof window.skSensorStatus === 'function'
             """.trimIndent(), timeoutSeconds = 30)
-            assertTrue("SK Vision asset and JavaScript bridge must load", pageReady == "true")
+            assertTrue(
+                "SK Vision asset and JavaScript bridge must load; title=" +
+                    awaitJavascript(page, "document.title"),
+                pageReady
+            )
 
-            val workspaceReady = awaitJavascript(page, """
+            val workspaceReady = waitForJavascript(page, """
                 document.body.innerText.includes('Phone VR workspace') &&
                 document.body.innerText.includes('Show virtual keyboard')
-            """.trimIndent())
-            assertTrue("Core VR workspace controls must be present", workspaceReady == "true")
+            """.trimIndent(), timeoutSeconds = 10)
+            assertTrue("Core VR workspace controls must be present", workspaceReady)
 
             val diagnosticUpdated = waitForJavascript(page, """
                 document.getElementById('statusL').innerText !== 'Starting sensors…'
@@ -59,7 +64,6 @@ class SkVisionEmulatorSmokeTest {
             """.trimIndent())
             assertTrue("Pose bridge must update the gaze reticle", poseMovesReticle == "true")
 
-            // Capture the actual VR Activity while it is still on screen for the CI artifact.
             instrumentation.uiAutomation
                 .executeShellCommand("screencap -p /sdcard/sk-vision-emulator.png")
                 .close()
