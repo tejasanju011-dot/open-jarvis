@@ -39,8 +39,15 @@ class SkVisionEmulatorSmokeTest {
                 typeof window.skSensorStatus === 'function'
             """.trimIndent(), timeoutSeconds = 30)
             assertTrue(
-                "SK Vision asset and JavaScript bridge must load; title=" +
-                    awaitJavascript(page, "document.title"),
+                "SK Vision JavaScript readiness failed; diagnostics=" + awaitJavascript(
+                    page,
+                    """JSON.stringify({
+                        readyState: document.readyState,
+                        pose: typeof window.skSetPose,
+                        sensorStatus: typeof window.skSensorStatus,
+                        bodyText: (document.body && document.body.innerText || '').slice(0, 1200)
+                    })"""
+                ) + "; title=" + awaitJavascript(page, "document.title"),
                 pageReady
             )
 
