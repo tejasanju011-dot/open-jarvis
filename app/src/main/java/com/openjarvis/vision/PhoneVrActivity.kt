@@ -106,6 +106,14 @@ class PhoneVrActivity : Activity(), SensorEventListener {
                 }
             }
             webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
+                    android.util.Log.e(
+                        "SKVisionWeb",
+                        "${message.message()} at ${message.sourceId()}:${message.lineNumber()}"
+                    )
+                    return true
+                }
+
                 override fun onPermissionRequest(request: PermissionRequest) {
                     runOnUiThread {
                         val wantsVideo = request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
