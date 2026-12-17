@@ -285,7 +285,7 @@ function updateGaze(){
   $('gazeHint').textContent='Selected';
  }
 }
-setInterval(updateGaze,50);
+window.skGazeInterval=setInterval(updateGaze,50);
 window.skSensorStatus=(message)=>{
  ['statusL','statusR'].forEach(id=>{const el=$(id);if(el)el.textContent=String(message||'Sensor status unavailable');});
 };
