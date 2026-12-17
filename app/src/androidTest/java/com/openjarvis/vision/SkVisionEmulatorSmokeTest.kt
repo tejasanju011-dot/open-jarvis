@@ -55,14 +55,18 @@ class SkVisionEmulatorSmokeTest {
     @Test
     fun virtualKeyboardTypesIntoFocusedFieldAndMirrorsVisibility() = withWorkspace { page ->
         assertEquals("true", awaitJavascript(page, """
+            // Keep the automatic gaze dwell loop from activating controls while
+            // this test drives the same UI deterministically through JavaScript.
+            clearInterval(window.skGazeInterval);
+            document.querySelectorAll('.vr-keyboard').forEach(el => el.classList.remove('visible'));
             const field = document.getElementById('commandL');
             field.focus();
             setVrKeyboardTarget(field);
             toggleVrKeyboard();
+            const bothEyesVisible = document.querySelectorAll('.vr-keyboard.visible').length === 2;
             handleVrKey('h');
             handleVrKey('i');
-            field.value === 'hi' &&
-            document.querySelectorAll('.vr-keyboard.visible').length === 2
+            bothEyesVisible && field.value === 'hi'
         """.trimIndent()))
     }
 
