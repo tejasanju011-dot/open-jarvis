@@ -1,5 +1,6 @@
 package com.openjarvis.vision
 
+import android.app.Activity
 import android.content.Intent
 import android.view.View
 import android.view.ViewGroup
@@ -65,9 +66,23 @@ class SkVisionEmulatorSmokeTest {
             "com.openjarvis",
             "com.openjarvis.vision.PhoneVrActivity"
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val activity = instrumentation.startActivitySync(intent)
+        // PhoneVrActivity continuously renders its immersive scene with requestAnimationFrame.
+        // startActivitySync waits for the main looper to become idle, which never happens
+        // while that renderer is active. An ActivityMonitor observes launch without that
+        // idle-loop requirement.
+        val monitor = instrumentation.addMonitor(
+            PhoneVrActivity::class.java.name,
+            null,
+            false
+        )
+        val context = instrumentation.targetContext
+        instrumentation.runOnMainSync { context.startActivity(intent) }
+        val activity = monitor.waitForActivityWithTimeout(20_000)
+        instrumentation.removeMonitor(monitor)
+        assertNotNull("PhoneVrActivity did not launch", activity)
+        val launchedActivity = requireNotNull(activity)
         try {
-            val page = findWebView(activity.window.decorView)
+            val page = findWebView(launchedActivity.window.decorView)
             assertNotNull("SK Vision must create its WebView", page)
             val webView = requireNotNull(page)
             assertTrue(
@@ -84,7 +99,7 @@ class SkVisionEmulatorSmokeTest {
             )
             block(webView)
         } finally {
-            instrumentation.runOnMainSync { activity.finish() }
+            instrumentation.runOnMainSync { launchedActivity.finish() }
         }
     }
 
