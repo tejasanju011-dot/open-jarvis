@@ -250,7 +250,7 @@ function stopCamera(){
  $('camHint').textContent='1× rear camera is off.';
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCamera();});
-function openWebPanel(){let value=$("urlL").value.trim()||$("urlR").value.trim();if(!value)return;if(!/^https?:\\/\\//i.test(value))value="https://"+value;const opened=JarvisVR.openWebPanel(value);$("statusL").textContent=opened?"Opening isolated dual-eye web workspace.":"Could not open web workspace.";$("statusR").textContent=$("statusL").textContent;}
+function openWebPanel(){let value=$("urlL").value.trim()||$("urlR").value.trim();if(!value)return;if(!/^https?:\/\//i.test(value))value="https://"+value;const opened=JarvisVR.openWebPanel(value);$("statusL").textContent=opened?"Opening isolated dual-eye web workspace.":"Could not open web workspace.";$("statusR").textContent=$("statusL").textContent;}
 function openWeb(side){const input=$(side==='L'?'urlL':'urlR');let value=input.value.trim();if(!value)return;if(!/^https?:\/\//i.test(value))value='https://'+value;const opened=JarvisVR.openWeb(value);$('statusL').textContent=opened?'Opening link in your browser; return to Jarvis to resume VR.':'Could not open this link.';$('statusR').textContent=$('statusL').textContent;}
 const calibrationDefaults={ipd:12,vertical:0,scale:100};
 function readCalibration(){try{return {...calibrationDefaults,...JSON.parse(localStorage.getItem("skVisionCalibration")||"{}")}}catch(e){return {...calibrationDefaults}}}
