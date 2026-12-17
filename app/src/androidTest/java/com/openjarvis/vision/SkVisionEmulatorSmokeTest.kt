@@ -6,6 +6,7 @@ import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,62 +19,100 @@ import java.util.concurrent.atomic.AtomicReference
 class SkVisionEmulatorSmokeTest {
 
     @Test
-    fun vrWorkspaceLoadsAndSensorDiagnosticsReachWebView() {
+    fun vrWorkspaceLoadsAndSensorDiagnosticsReachWebView() = withWorkspace { page ->
+        assertTrue("Core workspace controls must be present", waitForJavascript(page, """
+            document.body.innerText.includes('Phone VR workspace') &&
+            document.body.innerText.includes('Show virtual keyboard') &&
+            document.getElementById('calPanel') !== null
+        """.trimIndent(), 10))
+
+        assertTrue(
+            "Android must publish sensor status instead of leaving the startup message",
+            waitForJavascript(page, """
+                document.getElementById('statusL').innerText !== 'Starting sensors…'
+            """.trimIndent(), 12)
+        )
+
+        assertEquals("true", awaitJavascript(page, """
+            window.skSetPose(30, 10, 0);
+            document.querySelector('.gaze-reticle.left').style.left !== ''
+        """.trimIndent()))
+    }
+
+    @Test
+    fun headsetCalibrationUpdatesBothEyesAndPersists() = withWorkspace { page ->
+        assertEquals("true", awaitJavascript(page, """
+            const slider = document.getElementById('ipd');
+            slider.value = '20';
+            slider.dispatchEvent(new Event('input', {bubbles:true}));
+            const saved = JSON.parse(localStorage.getItem('skVisionCalibration'));
+            saved.ipd === 20 &&
+            document.querySelectorAll('.eye')[0].style.getPropertyValue('--cal-x') === '-10px' &&
+            document.querySelectorAll('.eye')[1].style.getPropertyValue('--cal-x') === '10px'
+        """.trimIndent()))
+    }
+
+    @Test
+    fun virtualKeyboardTypesIntoFocusedFieldAndMirrorsVisibility() = withWorkspace { page ->
+        assertEquals("true", awaitJavascript(page, """
+            const field = document.getElementById('commandL');
+            field.focus();
+            setVrKeyboardTarget(field);
+            toggleVrKeyboard();
+            handleVrKey('h');
+            handleVrKey('i');
+            field.value === 'hi' &&
+            document.querySelectorAll('.vr-keyboard.visible').length === 2
+        """.trimIndent()))
+    }
+
+    @Test
+    fun quickNotesSaveAndMirrorAcrossBothEyes() = withWorkspace { page ->
+        assertEquals("true", awaitJavascript(page, """
+            document.getElementById('notesL').value = 'emulator regression note';
+            saveNotes();
+            localStorage.getItem('skVisionNotes') === 'emulator regression note' &&
+            document.getElementById('notesR').value === 'emulator regression note'
+        """.trimIndent()))
+    }
+
+    @Test
+    fun cameraDoesNotStartWithoutExplicitUserAction() = withWorkspace { page ->
+        assertEquals("true", awaitJavascript(page, """
+            document.getElementById('camera').srcObject === null &&
+            document.getElementById('camera').style.opacity === '0' &&
+            document.getElementById('camHint').innerText.includes('off')
+        """.trimIndent()))
+    }
+
+    private inline fun withWorkspace(block: (WebView) -> Unit) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val intent = Intent().setClassName(
             "com.openjarvis",
             "com.openjarvis.vision.PhoneVrActivity"
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-
         val activity = instrumentation.startActivitySync(intent)
         try {
             val webView = findWebView(activity.window.decorView)
             assertNotNull("SK Vision must create its WebView", webView)
             val page = requireNotNull(webView)
-
-            // WebView loading is asynchronous; poll readiness rather than evaluating once
-            // immediately after Activity startup.
-            val pageReady = waitForJavascript(page, """
-                document.readyState === 'complete' &&
-                typeof window.skSetPose === 'function' &&
-                typeof window.skSensorStatus === 'function'
-            """.trimIndent(), timeoutSeconds = 30)
             assertTrue(
-                "SK Vision JavaScript readiness failed; diagnostics=" + awaitJavascript(
+                "SK Vision JavaScript did not become ready; diagnostics=" + awaitJavascript(
                     page,
                     """JSON.stringify({
                         readyState: document.readyState,
                         pose: typeof window.skSetPose,
                         sensorStatus: typeof window.skSensorStatus,
-                        bodyText: (document.body && document.body.innerText || '').slice(0, 1200)
+                        title: document.title
                     })"""
-                ) + "; title=" + awaitJavascript(page, "document.title"),
-                pageReady
+                ),
+                waitForJavascript(page, """
+                    document.readyState === 'complete' &&
+                    typeof window.skSetPose === 'function' &&
+                    typeof window.skSensorStatus === 'function'
+                """.trimIndent(), 30)
             )
-
-            val workspaceReady = waitForJavascript(page, """
-                document.body.innerText.includes('Phone VR workspace') &&
-                document.body.innerText.includes('Show virtual keyboard')
-            """.trimIndent(), timeoutSeconds = 10)
-            assertTrue("Core VR workspace controls must be present", workspaceReady)
-
-            val diagnosticUpdated = waitForJavascript(page, """
-                document.getElementById('statusL').innerText !== 'Starting sensors…'
-            """.trimIndent(), timeoutSeconds = 12)
-            assertTrue(
-                "Android must publish a sensor status instead of leaving the stale startup message",
-                diagnosticUpdated
-            )
-
-            val poseMovesReticle = awaitJavascript(page, """
-                window.skSetPose(30, 10, 0);
-                document.querySelector('.gaze-reticle.left').style.left !== ''
-            """.trimIndent())
-            assertTrue("Pose bridge must update the gaze reticle", poseMovesReticle == "true")
-
-            instrumentation.uiAutomation
-                .executeShellCommand("screencap -p /sdcard/sk-vision-emulator.png")
-                .close()
+            block(page)
         } finally {
             instrumentation.runOnMainSync { activity.finish() }
         }
@@ -102,7 +141,7 @@ class SkVisionEmulatorSmokeTest {
                 latch.countDown()
             }
         }
-        latch.await(timeoutSeconds, TimeUnit.SECONDS)
+        assertTrue("JavaScript evaluation timed out", latch.await(timeoutSeconds, TimeUnit.SECONDS))
         return result.get()
     }
 
