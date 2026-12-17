@@ -1,6 +1,9 @@
 name: SK Vision Emulator Lab
 
 on:
+  push:
+    branches:
+      - feature/sk-vision-phone-vr
   pull_request:
     branches:
       - jarvis-self-evolution
