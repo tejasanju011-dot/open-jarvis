@@ -33,17 +33,7 @@ jobs:
       - name: Run unit tests
         run: |
           chmod +x gradlew
-          for attempt in 1 2 3; do
-            if ./gradlew --no-daemon --console=plain testDebugUnitTest; then
-              exit 0
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              echo "Unit tests failed after 3 attempts."
-              exit 1
-            fi
-            echo "Gradle dependency/build attempt $attempt failed; retrying in 20 seconds."
-            sleep 20
-          done
+          ./gradlew --no-daemon --console=plain testDebugUnitTest
 
       - name: Enable KVM hardware acceleration
         run: |
@@ -63,25 +53,7 @@ jobs:
           emulator-options: -no-window -no-snapshot -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-linux-hw-accel: false
           emulator-boot-timeout: 600
-          script: |
-            set -euo pipefail
-            for attempt in 1 2 3; do
-              if ./gradlew --no-daemon --console=plain connectedDebugAndroidTest; then
-                break
-              fi
-              if [ "$attempt" -eq 3 ]; then
-                echo "Connected emulator tests failed after 3 attempts."
-                exit 1
-              fi
-              echo "Gradle dependency/build attempt $attempt failed; retrying in 20 seconds."
-              sleep 20
-            done
-            mkdir -p emulator-lab-results
-            adb logcat -d -v time > emulator-lab-results/logcat.txt
-            adb shell screencap -p /sdcard/sk-vision-emulator.png
-            adb pull /sdcard/sk-vision-emulator.png emulator-lab-results/sk-vision-emulator.png
-            adb shell dumpsys sensorservice > emulator-lab-results/sensorservice.txt
-            adb shell dumpsys activity activities > emulator-lab-results/activities.txt
+          script: ./gradlew --no-daemon --console=plain connectedDebugAndroidTest && mkdir -p emulator-lab-results && adb logcat -d -v time > emulator-lab-results/logcat.txt && adb shell screencap -p /sdcard/sk-vision-emulator.png && adb pull /sdcard/sk-vision-emulator.png emulator-lab-results/sk-vision-emulator.png && adb shell dumpsys sensorservice > emulator-lab-results/sensorservice.txt && adb shell dumpsys activity activities > emulator-lab-results/activities.txt
 
       - name: Upload emulator lab report and diagnostics
         if: always()
