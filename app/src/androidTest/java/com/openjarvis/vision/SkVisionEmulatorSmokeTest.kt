@@ -19,73 +19,43 @@ import java.util.concurrent.atomic.AtomicReference
 class SkVisionEmulatorSmokeTest {
 
     @Test
-    fun vrWorkspaceLoadsAndSensorDiagnosticsReachWebView() = withWorkspace { page ->
-        assertTrue("Core workspace controls must be present", waitForJavascript(page, """
-            document.body.innerText.includes('Phone VR workspace') &&
-            document.body.innerText.includes('Show virtual keyboard') &&
-            document.getElementById('calPanel') !== null
-        """.trimIndent(), 10))
-
-        assertTrue(
-            "Android must publish sensor status instead of leaving the startup message",
-            waitForJavascript(page, """
-                document.getElementById('statusL').innerText !== 'Starting sensors…'
-            """.trimIndent(), 12)
-        )
-
+    fun originalSkVisionSceneLoadsWithImmersiveStartup() = withWorkspace { page ->
+        assertEquals("\"SK Vision\"", awaitJavascript(page, "document.title"))
         assertEquals("true", awaitJavascript(page, """
-            window.skSetPose(30, 10, 0);
-            document.querySelector('.gaze-reticle.left').style.left !== ''
+            document.getElementById('cam') instanceof HTMLVideoElement &&
+            ['env','gl','fx','hands'].every(id => document.getElementById(id) instanceof HTMLCanvasElement) &&
+            document.getElementById('world') !== null &&
+            document.getElementById('menu') !== null &&
+            document.getElementById('start').hidden === true &&
+            document.getElementById('cam').hasAttribute('autoplay') &&
+            Array.from(document.scripts).some(s => s.type === 'module' && s.textContent.includes('startExperience();'))
         """.trimIndent()))
     }
 
     @Test
-    fun headsetCalibrationUpdatesBothEyesAndPersists() = withWorkspace { page ->
+    fun nativeHeadPoseAndSensorStatusBridgesAreExposed() = withWorkspace { page ->
         assertEquals("true", awaitJavascript(page, """
-            const slider = document.getElementById('ipd');
-            slider.value = '20';
-            slider.dispatchEvent(new Event('input', {bubbles:true}));
-            const saved = JSON.parse(localStorage.getItem('skVisionCalibration'));
-            saved.ipd === 20 &&
-            document.querySelectorAll('.eye')[0].style.getPropertyValue('--cal-x') === '-10px' &&
-            document.querySelectorAll('.eye')[1].style.getPropertyValue('--cal-x') === '10px'
+            typeof window.skSetPose === 'function' &&
+            typeof window.skSensorStatus === 'function' &&
+            (window.skSetPose(30, 10, 0), window.skSensorStatus('Emulator sensor test'), true) &&
+            document.getElementById('chipT').dataset.androidSensorStatus === 'Emulator sensor test'
         """.trimIndent()))
     }
 
     @Test
-    fun virtualKeyboardTypesIntoFocusedFieldAndMirrorsVisibility() = withWorkspace { page ->
+    fun touchControlsRespondToPointerAndClickEvents() = withWorkspace { page ->
         assertEquals("true", awaitJavascript(page, """
-            // Keep the automatic gaze dwell loop from activating controls while
-            // this test drives the same UI deterministically through JavaScript.
-            clearInterval(window.skGazeInterval);
-            document.querySelectorAll('.vr-keyboard').forEach(el => el.classList.remove('visible'));
-            const field = document.getElementById('commandL');
-            field.focus();
-            setVrKeyboardTarget(field);
-            toggleVrKeyboard();
-            const bothEyesVisible = document.querySelectorAll('.vr-keyboard.visible').length === 2;
-            handleVrKey('h');
-            handleVrKey('i');
-            bothEyesVisible && field.value === 'hi'
-        """.trimIndent()))
-    }
-
-    @Test
-    fun quickNotesSaveAndMirrorAcrossBothEyes() = withWorkspace { page ->
-        assertEquals("true", awaitJavascript(page, """
-            document.getElementById('notesL').value = 'emulator regression note';
-            saveNotes();
-            localStorage.getItem('skVisionNotes') === 'emulator regression note' &&
-            document.getElementById('notesR').value === 'emulator regression note'
-        """.trimIndent()))
-    }
-
-    @Test
-    fun cameraDoesNotStartWithoutExplicitUserAction() = withWorkspace { page ->
-        assertEquals("true", awaitJavascript(page, """
-            document.getElementById('camera').srcObject === null &&
-            document.getElementById('camera').style.opacity === '0' &&
-            document.getElementById('camHint').innerText.includes('off')
+            const menu = document.getElementById('menu');
+            const button = document.getElementById('menuBtn');
+            if (!menu || !button) false;
+            else {
+                button.dispatchEvent(new PointerEvent('pointerdown', {bubbles:true, pointerType:'touch'}));
+                button.dispatchEvent(new PointerEvent('pointerup', {bubbles:true, pointerType:'touch'}));
+                button.click();
+                const opened = !menu.hidden;
+                button.click();
+                opened && menu.hidden
+            }
         """.trimIndent()))
     }
 
@@ -97,26 +67,22 @@ class SkVisionEmulatorSmokeTest {
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val activity = instrumentation.startActivitySync(intent)
         try {
-            val webView = findWebView(activity.window.decorView)
-            assertNotNull("SK Vision must create its WebView", webView)
-            val page = requireNotNull(webView)
+            val page = findWebView(activity.window.decorView)
+            assertNotNull("SK Vision must create its WebView", page)
+            val webView = requireNotNull(page)
             assertTrue(
-                "SK Vision JavaScript did not become ready; diagnostics=" + awaitJavascript(
-                    page,
-                    """JSON.stringify({
-                        readyState: document.readyState,
-                        pose: typeof window.skSetPose,
-                        sensorStatus: typeof window.skSensorStatus,
-                        title: document.title
-                    })"""
+                "Original SK Vision module did not become ready; diagnostics=" + awaitJavascript(
+                    webView,
+                    """JSON.stringify({readyState:document.readyState,title:document.title,pose:typeof window.skSetPose,sensor:typeof window.skSensorStatus})"""
                 ),
-                waitForJavascript(page, """
+                waitForJavascript(webView, """
                     document.readyState === 'complete' &&
+                    document.title === 'SK Vision' &&
                     typeof window.skSetPose === 'function' &&
                     typeof window.skSensorStatus === 'function'
                 """.trimIndent(), 30)
             )
-            block(page)
+            block(webView)
         } finally {
             instrumentation.runOnMainSync { activity.finish() }
         }
