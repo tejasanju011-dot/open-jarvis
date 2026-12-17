@@ -7,6 +7,8 @@ import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -66,23 +68,25 @@ class SkVisionEmulatorSmokeTest {
             "com.openjarvis",
             "com.openjarvis.vision.PhoneVrActivity"
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        // PhoneVrActivity continuously renders its immersive scene with requestAnimationFrame.
-        // startActivitySync waits for the main looper to become idle, which never happens
-        // while that renderer is active. An ActivityMonitor observes launch without that
-        // idle-loop requirement.
-        val monitor = instrumentation.addMonitor(
-            PhoneVrActivity::class.java.name,
-            null,
-            false
-        )
+        // The immersive renderer continuously posts frames, so startActivitySync's
+        // wait-for-idle can hang. Launch on the main thread and observe lifecycle state.
         val context = instrumentation.targetContext
         instrumentation.runOnMainSync { context.startActivity(intent) }
-        val activity = monitor.waitForActivityWithTimeout(20_000)
-        instrumentation.removeMonitor(monitor)
-        assertNotNull("PhoneVrActivity did not launch", activity)
-        val launchedActivity = requireNotNull(activity)
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
+        var launchedActivity: Activity? = null
+        while (System.nanoTime() < deadline && launchedActivity == null) {
+            instrumentation.runOnMainSync {
+                launchedActivity = ActivityLifecycleMonitorRegistry.getInstance()
+                    .getActivitiesInStage(Stage.RESUMED)
+                    .filterIsInstance<PhoneVrActivity>()
+                    .firstOrNull()
+            }
+            if (launchedActivity == null) Thread.sleep(100)
+        }
+        assertNotNull("PhoneVrActivity did not reach RESUMED lifecycle state", launchedActivity)
+        val activeActivity = requireNotNull(launchedActivity)
         try {
-            val page = findWebView(launchedActivity.window.decorView)
+            val page = findWebView(activeActivity.window.decorView)
             assertNotNull("SK Vision must create its WebView", page)
             val webView = requireNotNull(page)
             assertTrue(
@@ -99,7 +103,7 @@ class SkVisionEmulatorSmokeTest {
             )
             block(webView)
         } finally {
-            instrumentation.runOnMainSync { launchedActivity.finish() }
+            instrumentation.runOnMainSync { activeActivity.finish() }
         }
     }
 
