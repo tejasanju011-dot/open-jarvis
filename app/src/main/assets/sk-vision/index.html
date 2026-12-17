@@ -199,6 +199,7 @@ const qT = new THREE.Quaternion(), qz = new THREE.Quaternion(), E = new THREE.Eu
 const q1 = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2), Z = new THREE.Vector3(0, 0, 1);
 addEventListener('deviceorientation', e => { if (e.alpha != null) ori = e; });
 window.skSetPose = (yaw,pitch,roll) => { ori={alpha:yaw,beta:pitch,gamma:roll}; };
+window.skSensorStatus = message => { const chip=$('#chipT'); if(chip) chip.dataset.androidSensorStatus=String(message||''); };
 function updCam(){
   if (ori){
     const d = Math.PI / 180, so = ((screen.orientation && screen.orientation.angle) || window.orientation || 0) * d;
