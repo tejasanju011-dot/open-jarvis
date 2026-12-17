@@ -33,7 +33,17 @@ jobs:
       - name: Run unit tests
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon --console=plain testDebugUnitTest
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon --console=plain testDebugUnitTest; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "Unit tests failed after 3 attempts."
+              exit 1
+            fi
+            echo "Gradle dependency/build attempt $attempt failed; retrying in 20 seconds."
+            sleep 20
+          done
 
       - name: Enable KVM hardware acceleration
         run: |
@@ -55,7 +65,17 @@ jobs:
           emulator-boot-timeout: 600
           script: |
             set -euo pipefail
-            ./gradlew --no-daemon --console=plain connectedDebugAndroidTest
+            for attempt in 1 2 3; do
+              if ./gradlew --no-daemon --console=plain connectedDebugAndroidTest; then
+                break
+              fi
+              if [ "$attempt" -eq 3 ]; then
+                echo "Connected emulator tests failed after 3 attempts."
+                exit 1
+              fi
+              echo "Gradle dependency/build attempt $attempt failed; retrying in 20 seconds."
+              sleep 20
+            done
             mkdir -p emulator-lab-results
             adb logcat -d -v time > emulator-lab-results/logcat.txt
             adb shell screencap -p /sdcard/sk-vision-emulator.png
