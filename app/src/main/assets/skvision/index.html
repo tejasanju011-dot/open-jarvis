@@ -175,7 +175,7 @@ button.sel{border-color:var(--acc);color:var(--acc)}
     <div class="row" style="justify-content:center"><button id="shareB">Share</button><button data-act="shotClose">Close</button></div></div>
 </div>
 <button id="vrExit" data-act="cardboard">Exit VR</button>
-<button id="vrSettingsBtn" aria-label="VR settings" title="VR settings">⚙</button>
+<button id="vrSettingsBtn" data-act="vrSettingsToggle" aria-label="VR settings" title="VR settings">⚙</button>
 <section id="vrSettings" aria-label="VR calibration settings">
 <h3>Headset calibration</h3>
 <div class="vrSetting"><span>Lens separation</span><button data-act="vrGapDown">−</button><button data-act="vrGapUp">+</button></div>
@@ -795,7 +795,7 @@ function run(b){
   if (inRing) hideRing();
 }
 document.addEventListener('click', e => { const b=e.target.closest('[data-act]'); if(b)run(b); });
-$('#vrSettingsBtn').addEventListener('click',()=>acts.vrSettingsToggle());
+// The settings button is routed through the shared click/gesture action dispatcher.
 
 /* ---------- grabbing screens and objects ---------- */
 function inQuad(x, y, qd){
@@ -895,10 +895,14 @@ let pinching = false, hoverEl = null, pend = null;
 let palmT = 0, palmPos = null, palmLock = false, fistT = 0;
 let dwellEl = null, dwellT = 0, dwellDone = null;
 const dwellNeed = () => hoverEl && hoverEl.classList.contains('key') ? .38 : hoverEl && hoverEl.classList.contains('app') ? .4 : .55;
-function pick(x, y){
-  const el = document.elementFromPoint(x, y), b = el ? el.closest('[data-act]') : null;
-  if (b && mode !== 'ui' && !b.closest('#hud')) return null;   // drawing/game: screens ignore your hand
-  return b;
+function pick(x,y){
+ const el=document.elementFromPoint(x,y);
+ const b=el?el.closest('[data-act]'):null;
+ if(!b)return null;
+ // VR calibration controls must remain gesture-accessible in every app mode.
+ if(document.body.classList.contains('cardboard')&&b.closest('#vrSettings, #vrSettingsBtn'))return b;
+ if(mode!=='ui'&&!b.closest('#hud'))return null;
+ return b;
 }
 function setHover(el){ if (el === hoverEl) return; hoverEl && hoverEl.classList.remove('hover'); hoverEl = el; el && el.classList.add('hover'); }
 let lastPinch = {o: null, t: 0}, playTimer = 0;
@@ -975,8 +979,9 @@ function handle(dt){
   const k = pinching ? .4 : .55; cur.x += (tx - cur.x) * k; cur.y += (ty - cur.y) * k;
 
   // pinch (looser than v1 so it catches easier)
-  if (!pinching && pd < .33) pinchStart(size);
-  else if (pinching && pd > .5) pinchEnd();
+  // More forgiving pinch hysteresis for varying camera distance and hand sizes.
+  if(!pinching&&pd<.48)pinchStart(size);
+  else if(pinching&&pd>.68)pinchEnd();
   if (pend && !drag && (dist([cur.x, cur.y], [pend.x, pend.y]) > 18 || performance.now() - pend.t > 250)) startDrag('panel', pend.o, pend.x, pend.y);
   if (pinching && stroke){
     const np = stroke.panel ? onPanel(stroke.panel, cur.x, cur.y) : penPoint(cur.x, cur.y, size);
