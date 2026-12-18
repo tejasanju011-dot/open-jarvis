@@ -12,6 +12,7 @@ import android.util.Log
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import com.openjarvis.R
+import com.openjarvis.OpenJarvisApplication
 import com.openjarvis.agent.AgentCore
 import com.openjarvis.agent.AgentState
 import com.openjarvis.diagnostics.DiagnosticLogger
@@ -21,6 +22,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.vosk.Model
@@ -57,7 +60,7 @@ class WakeWordService : Service() {
             startForeground(NOTIFICATION_ID, notification)
         }
         voiceManager = VoiceManager(applicationContext)
-        agentCore = AgentCore(applicationContext)
+        agentCore = (application as OpenJarvisApplication).agentCore
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -202,7 +205,28 @@ class WakeWordService : Service() {
         scope.launch {
             try {
                 agentCore.executeTask(text)
-                while (agentCore.state.value is AgentState.Running) delay(300)
+                // executeTask schedules work asynchronously. Wait for it to leave Idle,
+                // then wait for a terminal state instead of checking Running only once.
+                val started = withTimeoutOrNull(5_000) {
+                    agentCore.state.first { it !is AgentState.Idle }
+                }
+                val finished = if (started == null) null else withTimeoutOrNull(120_000) {
+                    agentCore.state.first { it is AgentState.Done || it is AgentState.Error }
+                }
+                when (finished) {
+                    is AgentState.Done -> {
+                        updateNotification("Completed — say “Jarvis”")
+                        voiceManager.speak(finished.result)
+                    }
+                    is AgentState.Error -> {
+                        updateNotification("Command failed — say “Jarvis”")
+                        voiceManager.speak("I couldn't complete that. ${finished.message}")
+                    }
+                    else -> {
+                        updateNotification("Command timed out — say “Jarvis”")
+                        voiceManager.speak("The command is taking too long.")
+                    }
+                }
             } finally {
                 busy = false
                 updateNotification("Ready — say “Jarvis”")

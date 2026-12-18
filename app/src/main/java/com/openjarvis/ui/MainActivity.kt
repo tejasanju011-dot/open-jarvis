@@ -11,12 +11,18 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
+import com.openjarvis.OpenJarvisApplication
 import com.openjarvis.accessibility.JarvisAccessibilityService
 import com.openjarvis.diagnostics.DiagnosticLogger
 import com.openjarvis.agent.AgentCore
@@ -41,7 +47,7 @@ class MainActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         
         graphifyRepo = GraphifyRepository(this)
-        agentCore = AgentCore(this)
+        agentCore = (application as OpenJarvisApplication).agentCore
         
         setContent {
             OpenJarvisTheme {
@@ -77,13 +83,31 @@ class MainActivity : ComponentActivity() {
                         onBack = { showCommandScreen = false }
                     )
                 } else {
-                    DashboardScreen(
-                        onStartOverlay = { startOverlayService() },
-                        onOpenSettings = { openSettings() },
-                        onOpenTasks = { showCommandScreen = true },
-                        graphifyRepo = graphifyRepo,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {},
+                                enabled = false,
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Routine Mode · Active") }
+                            Button(
+                                onClick = {
+                                    startActivity(Intent(this@MainActivity, com.openjarvis.vision.PhoneVrActivity::class.java))
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Vision Mode · SK Vision") }
+                        }
+                        DashboardScreen(
+                            onStartOverlay = { startOverlayService() },
+                            onOpenSettings = { openSettings() },
+                            onOpenTasks = { showCommandScreen = true },
+                            graphifyRepo = graphifyRepo,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }
