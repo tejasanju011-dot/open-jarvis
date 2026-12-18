@@ -1,14 +1,11 @@
 package com.openjarvis.vision
 
-import android.app.Activity
-import android.content.Intent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
-import androidx.test.runner.lifecycle.Stage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -63,25 +60,18 @@ class SkVisionEmulatorSmokeTest {
     }
 
     private inline fun withWorkspace(block: (WebView) -> Unit) {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val intent = Intent().setClassName(
-            "com.openjarvis",
-            "com.openjarvis.vision.PhoneVrActivity"
-        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        // startActivitySync provides a foreground-safe instrumentation launch.
-        // The immersive requestAnimationFrame loop may prevent its idle wait from
-        // completing, but the ActivityMonitor captures the Activity as soon as it starts.
-        val monitor = instrumentation.addMonitor(PhoneVrActivity::class.java.name, null, false)
+        // ActivityScenario launches the non-exported target Activity through the
+        // instrumentation framework and waits for its lifecycle transition.
+        // Do not swallow launch exceptions: they are the diagnostic signal when
+        // Android refuses to create the Activity.
+        val scenario = ActivityScenario.launch(PhoneVrActivity::class.java)
         try {
-            instrumentation.startActivitySync(intent)
-        } catch (_: RuntimeException) {
-            // Expected when the always-on VR renderer keeps the main looper busy.
-        }
-        val activity = monitor.getLastActivity()
-        instrumentation.removeMonitor(monitor)
-        assertNotNull("PhoneVrActivity was not started by instrumentation", activity)
-        val activeActivity = requireNotNull(activity)
-        try {
+            val activityRef = AtomicReference<PhoneVrActivity>()
+            scenario.onActivity { activityRef.set(it) }
+            val activeActivity = requireNotNull(activityRef.get()) {
+                "ActivityScenario reached its callback without PhoneVrActivity"
+            }
+
             val page = findWebView(activeActivity.window.decorView)
             assertNotNull("SK Vision must create its WebView", page)
             val webView = requireNotNull(page)
@@ -99,7 +89,7 @@ class SkVisionEmulatorSmokeTest {
             )
             block(webView)
         } finally {
-            instrumentation.runOnMainSync { activeActivity.finish() }
+            scenario.close()
         }
     }
 
