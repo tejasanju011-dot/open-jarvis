@@ -179,6 +179,7 @@ button.sel{border-color:var(--acc);color:var(--acc)}
 <h3>Headset calibration</h3>
 <div class="vrSetting"><span>Lens separation</span><button data-act="vrGapDown">−</button><button data-act="vrGapUp">+</button></div>
 <div class="vrSetting"><span>Camera zoom</span><button data-act="vrZoomDown">−</button><button data-act="vrZoomUp">+</button></div>
+<div class="vrActions"><button data-act="vrZoom1x" id="vrZoom1x">1×</button><button data-act="vrZoom2x" id="vrZoom2x">2×</button></div>
 <div class="vrSetting"><span>Horizontal alignment</span><button data-act="vrXDown">←</button><button data-act="vrXUp">→</button></div>
 <div class="vrSetting"><span>Vertical alignment</span><button data-act="vrYUp">↑</button><button data-act="vrYDown">↓</button></div>
 <div class="vrSetting"><span>Brightness</span><button data-act="vrBrightDown">−</button><button data-act="vrBrightUp">+</button></div>
@@ -211,7 +212,7 @@ const vrCanvas=$('#vrView'), vrCtx=vrCanvas.getContext('2d');
 const vrDefaults={gap:10,zoom:1,x:0,y:0,brightness:1,vignette:.55}; let vrCfg={...vrDefaults};
 try{vrCfg={...vrDefaults,...JSON.parse(localStorage.getItem('skv-cardboard-calibration')||'{}')};}catch{}
 function saveVrCfg(){try{localStorage.setItem('skv-cardboard-calibration',JSON.stringify(vrCfg));}catch{}}
-function clampVr(){vrCfg.gap=THREE.MathUtils.clamp(vrCfg.gap,0,48);vrCfg.zoom=THREE.MathUtils.clamp(vrCfg.zoom,1,1.8);vrCfg.x=THREE.MathUtils.clamp(vrCfg.x,-100,100);vrCfg.y=THREE.MathUtils.clamp(vrCfg.y,-100,100);vrCfg.brightness=THREE.MathUtils.clamp(vrCfg.brightness,.5,1.8);vrCfg.vignette=THREE.MathUtils.clamp(vrCfg.vignette,0,.9);saveVrCfg();}
+function clampVr(){vrCfg.gap=THREE.MathUtils.clamp(vrCfg.gap,0,48);vrCfg.zoom=THREE.MathUtils.clamp(vrCfg.zoom,1,2);vrCfg.x=THREE.MathUtils.clamp(vrCfg.x,-100,100);vrCfg.y=THREE.MathUtils.clamp(vrCfg.y,-100,100);vrCfg.brightness=THREE.MathUtils.clamp(vrCfg.brightness,.5,1.8);vrCfg.vignette=THREE.MathUtils.clamp(vrCfg.vignette,0,.9);saveVrCfg();}
 function drawVrFrame(){
  if(!document.body.classList.contains('cardboard')||cam.readyState<2)return;
  const dpr=Math.min(devicePixelRatio||1,2),w=Math.round(innerWidth*dpr),h=Math.round(innerHeight*dpr);
@@ -743,6 +744,8 @@ const acts = {
   vrSettingsToggle: () => $('#vrSettings').classList.toggle('open'), vrSettingsClose: () => $('#vrSettings').classList.remove('open'),
   vrGapDown:()=>{vrCfg.gap-=2;clampVr();},vrGapUp:()=>{vrCfg.gap+=2;clampVr();},
   vrZoomDown:()=>{vrCfg.zoom-=.05;clampVr();},vrZoomUp:()=>{vrCfg.zoom+=.05;clampVr();},
+  vrZoom1x:()=>{vrCfg.zoom=1;clampVr();toast('Camera zoom set to 1×');},
+  vrZoom2x:()=>{vrCfg.zoom=2;clampVr();toast('Camera zoom set to 2× (digital crop)');},
   vrXDown:()=>{vrCfg.x-=5;clampVr();},vrXUp:()=>{vrCfg.x+=5;clampVr();},
   vrYUp:()=>{vrCfg.y-=5;clampVr();},vrYDown:()=>{vrCfg.y+=5;clampVr();},
   vrBrightDown:()=>{vrCfg.brightness-=.1;clampVr();},vrBrightUp:()=>{vrCfg.brightness+=.1;clampVr();},
