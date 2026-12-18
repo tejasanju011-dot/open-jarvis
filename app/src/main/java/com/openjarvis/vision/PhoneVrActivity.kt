@@ -88,7 +88,6 @@ class PhoneVrActivity : Activity(), SensorEventListener {
             settings.mediaPlaybackRequiresUserGesture = false
             settings.allowFileAccess = false
             settings.allowContentAccess = false
-            addJavascriptInterface(VrBridge(), "JarvisVR")
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) {
                     super.onPageFinished(view, url)
@@ -175,7 +174,6 @@ class PhoneVrActivity : Activity(), SensorEventListener {
         handTrackingExecutor.shutdown()
         pendingCameraRequest?.deny()
         pendingCameraRequest = null
-        webView.removeJavascriptInterface("JarvisVR")
         webView.destroy()
         super.onDestroy()
     }
