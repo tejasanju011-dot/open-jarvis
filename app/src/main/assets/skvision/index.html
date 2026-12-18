@@ -21,7 +21,8 @@ html,body{margin:0;height:100%;background:#000;color:var(--ink);font:16px/1.45 -
 body.cardboard{background:#000}
 body.cardboard #cam,body.cardboard #camRight{display:none!important}
 body.cardboard #vrView{display:block}
-body.cardboard #env,body.cardboard #gl,body.cardboard #world,body.cardboard #fx,body.cardboard #hands,body.cardboard #chip,body.cardboard #menuBtn,body.cardboard #shotBtn,body.cardboard #sndBtn,body.cardboard #menu,body.cardboard #ring,body.cardboard #toast{display:none!important}
+body.cardboard #env,body.cardboard #gl,body.cardboard #world,body.cardboard #fx,body.cardboard #chip,body.cardboard #menuBtn,body.cardboard #shotBtn,body.cardboard #sndBtn,body.cardboard #menu,body.cardboard #ring,body.cardboard #toast{display:none!important}
+body.cardboard #hands{display:block!important;z-index:11;opacity:1}
 #vrSettingsBtn{display:none;position:fixed;z-index:12;right:18px;top:18px;width:54px;height:54px;min-height:54px;padding:0;border-radius:50%;font-size:25px;background:rgba(15,20,30,.88);border:1px solid rgba(255,255,255,.5);pointer-events:auto}
 body.cardboard #vrSettingsBtn{display:block}
 #vrSettings{display:none;position:fixed;z-index:13;right:16px;top:82px;width:min(330px,calc(100vw - 32px));max-height:calc(100vh - 110px);overflow:auto;padding:16px;border-radius:20px;background:rgba(12,16,25,.94);border:1px solid rgba(255,255,255,.28);box-shadow:0 16px 50px #000;pointer-events:auto}
@@ -33,7 +34,7 @@ body.cardboard #vrSettingsBtn{display:block}
 #vrSettings .vrActions button{flex:1;min-height:42px;font-size:14px}
 #vrSettings .vrHint{font-size:12px;color:#c6cee0;margin:0}
 body.cardboard::before{content:"";position:fixed;z-index:8;left:50%;top:0;bottom:0;width:3px;background:#000;transform:translateX(-50%);pointer-events:none}
-body.cardboard::after{content:"";position:fixed;z-index:8;inset:0;pointer-events:none;background:radial-gradient(ellipse 48% 49% at 25% 50%,transparent 65%,rgba(0,0,0,.9) 100%),radial-gradient(ellipse 48% 49% at 75% 50%,transparent 65%,rgba(0,0,0,.9) 100%)}
+body.cardboard::after{content:none}
 #vrExit{display:none;position:fixed;z-index:10;left:50%;bottom:22px;transform:translateX(-50%);min-height:48px;padding:0 22px;background:rgba(12,16,24,.88);border:1px solid rgba(255,255,255,.4);font-size:16px}
 body.cardboard #vrExit{display:block}
 #env{display:none}
@@ -210,7 +211,7 @@ const $ = s => document.querySelector(s);
 const cam = $('#cam'), camRight = $('#camRight'), env = $('#env'), hc = $('#hands'), fxc = $('#fx');
 const hx = hc.getContext('2d'), ex = env.getContext('2d'), fx = fxc.getContext('2d');
 const vrCanvas=$('#vrView'), vrCtx=vrCanvas.getContext('2d');
-const vrDefaults={gap:64,zoom:1,x:0,y:0,brightness:1,vignette:.38}; let vrCfg={...vrDefaults};
+const vrDefaults={gap:64,zoom:1,x:0,y:0,brightness:1,vignette:0}; let vrCfg={...vrDefaults};
 let ultraWideOn=false, activeCameraId=null;
 async function setUltraWide(on){
  const button=$('#vrUltraToggle'), state=$('#vrUltraState');
@@ -230,16 +231,31 @@ async function setUltraWide(on){
 }
 try{vrCfg={...vrDefaults,...JSON.parse(localStorage.getItem('skv-cardboard-calibration')||'{}')};}catch{}
 function saveVrCfg(){try{localStorage.setItem('skv-cardboard-calibration',JSON.stringify(vrCfg));}catch{}}
-function clampVr(){vrCfg.gap=THREE.MathUtils.clamp(vrCfg.gap,0,180);vrCfg.zoom=THREE.MathUtils.clamp(vrCfg.zoom,1,2);vrCfg.x=THREE.MathUtils.clamp(vrCfg.x,-100,100);vrCfg.y=THREE.MathUtils.clamp(vrCfg.y,-100,100);vrCfg.brightness=THREE.MathUtils.clamp(vrCfg.brightness,.5,1.8);vrCfg.vignette=THREE.MathUtils.clamp(vrCfg.vignette,0,.9);saveVrCfg();}
+function clampVr(){vrCfg.gap=THREE.MathUtils.clamp(vrCfg.gap,0,180);vrCfg.zoom=THREE.MathUtils.clamp(vrCfg.zoom,1,2);vrCfg.x=THREE.MathUtils.clamp(vrCfg.x,-100,100);vrCfg.y=THREE.MathUtils.clamp(vrCfg.y,-100,100);vrCfg.brightness=THREE.MathUtils.clamp(vrCfg.brightness,.5,1.8);vrCfg.vignette=THREE.MathUtils.clamp(vrCfg.vignette,0,.65);saveVrCfg();}
 function drawVrFrame(){
- if(!document.body.classList.contains('cardboard')||cam.readyState<2)return;
+ if(!document.body.classList.contains('cardboard')||cam.readyState<2||!cam.videoWidth||!cam.videoHeight)return;
  const dpr=Math.min(devicePixelRatio||1,2),w=Math.round(innerWidth*dpr),h=Math.round(innerHeight*dpr);
  if(vrCanvas.width!==w||vrCanvas.height!==h){vrCanvas.width=w;vrCanvas.height=h;}
  vrCtx.fillStyle='#000';vrCtx.fillRect(0,0,w,h);
- const gap=vrCfg.gap*dpr,half=(w-gap)/2,scale=vrCfg.zoom;vrCtx.filter=`brightness(${vrCfg.brightness})`;
- for(let side=0;side<2;side++){const cx=side*(half+gap)+half/2+vrCfg.x*dpr,cy=h/2+vrCfg.y*dpr,dw=half*scale,dh=h*scale;vrCtx.save();vrCtx.beginPath();vrCtx.rect(side*(half+gap),0,half,h);vrCtx.clip();vrCtx.drawImage(cam,cx-dw/2,cy-dh/2,dw,dh);vrCtx.restore();}
+ const gap=vrCfg.gap*dpr,half=(w-gap)/2,scale=vrCfg.zoom;
+ const targetAspect=half/h,sourceAspect=cam.videoWidth/cam.videoHeight;
+ let sw=cam.videoWidth,sh=cam.videoHeight;
+ if(sourceAspect>targetAspect)sw=sh*targetAspect;else sh=sw/targetAspect;
+ sw/=scale;sh/=scale;
+ const sx=(cam.videoWidth-sw)/2-vrCfg.x*dpr,sy=(cam.videoHeight-sh)/2-vrCfg.y*dpr;
+ const cropX=Math.max(0,Math.min(cam.videoWidth-sw,sx)),cropY=Math.max(0,Math.min(cam.videoHeight-sh,sy));
+ vrCtx.filter=`brightness(${vrCfg.brightness})`;
+ for(let side=0;side<2;side++){
+  const left=side*(half+gap);
+  vrCtx.save();vrCtx.beginPath();vrCtx.rect(left,0,half,h);vrCtx.clip();
+  vrCtx.drawImage(cam,cropX,cropY,sw,sh,left,0,half,h);vrCtx.restore();
+ }
  vrCtx.filter='none';
- if(vrCfg.vignette>0)for(let side=0;side<2;side++){const cx=side*(half+gap)+half/2,g=vrCtx.createRadialGradient(cx,h/2,Math.min(half,h)*.22,cx,h/2,Math.max(half,h)*.72);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,`rgba(0,0,0,${vrCfg.vignette})`);vrCtx.fillStyle=g;vrCtx.fillRect(side*(half+gap),0,half,h);}
+ if(vrCfg.vignette>0)for(let side=0;side<2;side++){
+  const cx=side*(half+gap)+half/2,g=vrCtx.createRadialGradient(cx,h/2,Math.min(half,h)*.32,cx,h/2,Math.max(half,h)*.72);
+  g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,`rgba(0,0,0,${vrCfg.vignette})`);
+  vrCtx.fillStyle=g;vrCtx.fillRect(side*(half+gap),0,half,h);
+ }
 }
 let W = innerWidth, H = innerHeight;
 const DPR = Math.min(devicePixelRatio || 1, 2);
