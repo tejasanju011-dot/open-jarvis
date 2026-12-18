@@ -179,6 +179,7 @@ button.sel{border-color:var(--acc);color:var(--acc)}
 <h3>Headset calibration</h3>
 <div class="vrSetting"><span>Lens separation</span><button data-act="vrGapDown">−</button><button data-act="vrGapUp">+</button></div>
 <div class="vrSetting"><span>Camera zoom</span><button data-act="vrZoomDown">−</button><button data-act="vrZoomUp">+</button></div>
+<div class="vrSetting"><span>Ultra-wide camera</span><button data-act="vrUltraToggle" id="vrUltraToggle">Off</button><span id="vrUltraState">Standard</span></div>
 <div class="vrActions"><button data-act="vrZoom1x" id="vrZoom1x">1×</button><button data-act="vrZoom2x" id="vrZoom2x">2×</button></div>
 <div class="vrSetting"><span>Horizontal alignment</span><button data-act="vrXDown">←</button><button data-act="vrXUp">→</button></div>
 <div class="vrSetting"><span>Vertical alignment</span><button data-act="vrYUp">↑</button><button data-act="vrYDown">↓</button></div>
@@ -210,6 +211,23 @@ const cam = $('#cam'), camRight = $('#camRight'), env = $('#env'), hc = $('#hand
 const hx = hc.getContext('2d'), ex = env.getContext('2d'), fx = fxc.getContext('2d');
 const vrCanvas=$('#vrView'), vrCtx=vrCanvas.getContext('2d');
 const vrDefaults={gap:64,zoom:1,x:0,y:0,brightness:1,vignette:.38}; let vrCfg={...vrDefaults};
+let ultraWideOn=false, activeCameraId=null;
+async function setUltraWide(on){
+ const button=$('#vrUltraToggle'), state=$('#vrUltraState');
+ if(on===ultraWideOn)return;
+ if(!navigator.mediaDevices?.enumerateDevices){toast('Camera selection is not supported by this browser');return;}
+ try{
+  const devices=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
+  const candidates=devices.filter(d=>/ultra.?wide|ultra.?weit|0[.,]5\s*x|\.5\s*x|wide angle/i.test(d.label));
+  if(on&&!candidates.length){toast('No selectable ultra-wide camera was exposed by Android/WebView.');return;}
+  const target=on?candidates.find(d=>d.deviceId!==activeCameraId)||candidates[0]:devices.find(d=>d.deviceId===activeCameraId)?devices.find(d=>d.deviceId!==activeCameraId):devices[0];
+  if(!target){toast('No compatible camera was found');return;}
+  const next=await navigator.mediaDevices.getUserMedia({audio:false,video:{deviceId:{exact:target.deviceId},width:{ideal:1920},height:{ideal:1080}}});
+  const previous=cam.srcObject;cam.srcObject=next;await cam.play();camRight.srcObject=next;activeCameraId=on?target.deviceId:null;ultraWideOn=on;
+  if(previous)previous.getTracks().forEach(t=>t.stop());
+  button.textContent=on?'On':'Off';button.classList.toggle('sel',on);state.textContent=on?'Ultra-wide':'Standard';toast(on?'Ultra-wide camera enabled':'Standard camera restored');
+ }catch(e){toast('Could not switch camera: '+(e.name==='OverconstrainedError'?'camera unavailable':e.message||'permission or device error'));}
+}
 try{vrCfg={...vrDefaults,...JSON.parse(localStorage.getItem('skv-cardboard-calibration')||'{}')};}catch{}
 function saveVrCfg(){try{localStorage.setItem('skv-cardboard-calibration',JSON.stringify(vrCfg));}catch{}}
 function clampVr(){vrCfg.gap=THREE.MathUtils.clamp(vrCfg.gap,0,180);vrCfg.zoom=THREE.MathUtils.clamp(vrCfg.zoom,1,2);vrCfg.x=THREE.MathUtils.clamp(vrCfg.x,-100,100);vrCfg.y=THREE.MathUtils.clamp(vrCfg.y,-100,100);vrCfg.brightness=THREE.MathUtils.clamp(vrCfg.brightness,.5,1.8);vrCfg.vignette=THREE.MathUtils.clamp(vrCfg.vignette,0,.9);saveVrCfg();}
@@ -742,6 +760,7 @@ const acts = {
   undo: () => strokes.pop(), clearDraw: () => { strokes.length = 0; toast('Drawings cleared'); },
   cardboard: () => { document.body.classList.toggle('cardboard'); const on=document.body.classList.contains('cardboard'); $('#menu').hidden=true; $('#vrSettings').classList.remove('open'); if(on){drawVrFrame();toast('Cardboard mode active. Open ⚙ to calibrate both views.');}else toast('Exited Cardboard mode'); },
   vrSettingsToggle: () => $('#vrSettings').classList.toggle('open'), vrSettingsClose: () => $('#vrSettings').classList.remove('open'),
+  vrUltraToggle: () => setUltraWide(!ultraWideOn),
   vrGapDown:()=>{vrCfg.gap-=8;clampVr();},vrGapUp:()=>{vrCfg.gap+=8;clampVr();},
   vrZoomDown:()=>{vrCfg.zoom-=.05;clampVr();},vrZoomUp:()=>{vrCfg.zoom+=.05;clampVr();},
   vrZoom1x:()=>{vrCfg.zoom=1;clampVr();toast('Camera zoom set to 1×');},
