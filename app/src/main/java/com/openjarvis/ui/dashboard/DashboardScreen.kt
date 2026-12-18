@@ -92,6 +92,15 @@ fun DashboardScreen(
             Spacer(modifier = Modifier.height(56.dp))
             
             HeroSection(isSystemActive = isSystemActive)
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Button(
+                onClick = onOpenVision,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Open Vision · Live Camera + Hand Tracking")
+            }
             
             Spacer(modifier = Modifier.height(16.dp))
             
