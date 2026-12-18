@@ -17,10 +17,21 @@ html,body{margin:0;height:100%;background:#000;color:var(--ink);font:16px/1.45 -
 #cam,#env,#gl,#fx,#hands{position:fixed;inset:0;width:100%;height:100%}
 #cam{object-fit:cover;transition:opacity .5s}
 #camRight{display:none}
+#vrView{display:none;position:fixed;inset:0;width:100%;height:100%;z-index:1}
 body.cardboard{background:#000}
-body.cardboard #cam{left:0;width:50%;height:100%;object-fit:cover}
-body.cardboard #camRight{display:block;position:fixed;inset:0 0 0 50%;width:50%;height:100%;object-fit:cover}
+body.cardboard #cam,body.cardboard #camRight{display:none!important}
+body.cardboard #vrView{display:block}
 body.cardboard #env,body.cardboard #gl,body.cardboard #world,body.cardboard #fx,body.cardboard #hands,body.cardboard #chip,body.cardboard #menuBtn,body.cardboard #shotBtn,body.cardboard #sndBtn,body.cardboard #menu,body.cardboard #ring,body.cardboard #toast{display:none!important}
+#vrSettingsBtn{display:none;position:fixed;z-index:12;right:18px;top:18px;width:54px;height:54px;min-height:54px;padding:0;border-radius:50%;font-size:25px;background:rgba(15,20,30,.88);border:1px solid rgba(255,255,255,.5);pointer-events:auto}
+body.cardboard #vrSettingsBtn{display:block}
+#vrSettings{display:none;position:fixed;z-index:13;right:16px;top:82px;width:min(330px,calc(100vw - 32px));max-height:calc(100vh - 110px);overflow:auto;padding:16px;border-radius:20px;background:rgba(12,16,25,.94);border:1px solid rgba(255,255,255,.28);box-shadow:0 16px 50px #000;pointer-events:auto}
+#vrSettings.open{display:grid;gap:10px}
+#vrSettings h3{margin:0;font-size:17px}
+.vrSetting{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:8px;font-size:14px}
+.vrSetting button{min-width:42px;min-height:40px;padding:0;font-size:20px}
+#vrSettings .vrActions{display:flex;gap:8px}
+#vrSettings .vrActions button{flex:1;min-height:42px;font-size:14px}
+#vrSettings .vrHint{font-size:12px;color:#c6cee0;margin:0}
 body.cardboard::before{content:"";position:fixed;z-index:8;left:50%;top:0;bottom:0;width:3px;background:#000;transform:translateX(-50%);pointer-events:none}
 body.cardboard::after{content:"";position:fixed;z-index:8;inset:0;pointer-events:none;background:radial-gradient(ellipse 48% 49% at 25% 50%,transparent 65%,rgba(0,0,0,.9) 100%),radial-gradient(ellipse 48% 49% at 75% 50%,transparent 65%,rgba(0,0,0,.9) 100%)}
 #vrExit{display:none;position:fixed;z-index:10;left:50%;bottom:22px;transform:translateX(-50%);min-height:48px;padding:0 22px;background:rgba(12,16,24,.88);border:1px solid rgba(255,255,255,.4);font-size:16px}
@@ -115,6 +126,7 @@ button.sel{border-color:var(--acc);color:var(--acc)}
 <body>
 <video id="cam" playsinline muted autoplay></video>
 <video id="camRight" playsinline muted autoplay aria-hidden="true"></video>
+<canvas id="vrView"></canvas>
 <canvas id="env"></canvas>
 <canvas id="gl"></canvas>
 <div id="world"></div>
@@ -162,6 +174,17 @@ button.sel{border-color:var(--acc);color:var(--acc)}
     <div class="row" style="justify-content:center"><button id="shareB">Share</button><button data-act="shotClose">Close</button></div></div>
 </div>
 <button id="vrExit" data-act="cardboard">Exit VR</button>
+<button id="vrSettingsBtn" aria-label="VR settings" title="VR settings">⚙</button>
+<section id="vrSettings" aria-label="VR calibration settings">
+<h3>Headset calibration</h3>
+<div class="vrSetting"><span>Lens separation</span><button data-act="vrGapDown">−</button><button data-act="vrGapUp">+</button></div>
+<div class="vrSetting"><span>Camera zoom</span><button data-act="vrZoomDown">−</button><button data-act="vrZoomUp">+</button></div>
+<div class="vrSetting"><span>Horizontal alignment</span><button data-act="vrXDown">←</button><button data-act="vrXUp">→</button></div>
+<div class="vrSetting"><span>Vertical alignment</span><button data-act="vrYUp">↑</button><button data-act="vrYDown">↓</button></div>
+<div class="vrSetting"><span>Brightness</span><button data-act="vrBrightDown">−</button><button data-act="vrBrightUp">+</button></div>
+<div class="vrSetting"><span>Lens vignette</span><button data-act="vrVignetteDown">−</button><button data-act="vrVignetteUp">+</button></div>
+<div class="vrActions"><button data-act="vrReset">Reset</button><button data-act="vrSettingsClose">Close</button></div>
+<p class="vrHint">Use these controls by touch or point and pinch with hand tracking.</p></section>
 
 <div id="start">
   <div class="card">
@@ -184,6 +207,21 @@ import {CSS3DRenderer, CSS3DObject} from 'three/addons/renderers/CSS3DRenderer.j
 const $ = s => document.querySelector(s);
 const cam = $('#cam'), camRight = $('#camRight'), env = $('#env'), hc = $('#hands'), fxc = $('#fx');
 const hx = hc.getContext('2d'), ex = env.getContext('2d'), fx = fxc.getContext('2d');
+const vrCanvas=$('#vrView'), vrCtx=vrCanvas.getContext('2d');
+const vrDefaults={gap:10,zoom:1,x:0,y:0,brightness:1,vignette:.55}; let vrCfg={...vrDefaults};
+try{vrCfg={...vrDefaults,...JSON.parse(localStorage.getItem('skv-cardboard-calibration')||'{}')};}catch{}
+function saveVrCfg(){try{localStorage.setItem('skv-cardboard-calibration',JSON.stringify(vrCfg));}catch{}}
+function clampVr(){vrCfg.gap=THREE.MathUtils.clamp(vrCfg.gap,0,48);vrCfg.zoom=THREE.MathUtils.clamp(vrCfg.zoom,1,1.8);vrCfg.x=THREE.MathUtils.clamp(vrCfg.x,-100,100);vrCfg.y=THREE.MathUtils.clamp(vrCfg.y,-100,100);vrCfg.brightness=THREE.MathUtils.clamp(vrCfg.brightness,.5,1.8);vrCfg.vignette=THREE.MathUtils.clamp(vrCfg.vignette,0,.9);saveVrCfg();}
+function drawVrFrame(){
+ if(!document.body.classList.contains('cardboard')||cam.readyState<2)return;
+ const dpr=Math.min(devicePixelRatio||1,2),w=Math.round(innerWidth*dpr),h=Math.round(innerHeight*dpr);
+ if(vrCanvas.width!==w||vrCanvas.height!==h){vrCanvas.width=w;vrCanvas.height=h;}
+ vrCtx.fillStyle='#000';vrCtx.fillRect(0,0,w,h);
+ const gap=vrCfg.gap*dpr,half=(w-gap)/2,scale=vrCfg.zoom;vrCtx.filter=`brightness(${vrCfg.brightness})`;
+ for(let side=0;side<2;side++){const cx=side*(half+gap)+half/2+vrCfg.x*dpr,cy=h/2+vrCfg.y*dpr,dw=half*scale,dh=h*scale;vrCtx.save();vrCtx.beginPath();vrCtx.rect(side*(half+gap),0,half,h);vrCtx.clip();vrCtx.drawImage(cam,cx-dw/2,cy-dh/2,dw,dh);vrCtx.restore();}
+ vrCtx.filter='none';
+ if(vrCfg.vignette>0)for(let side=0;side<2;side++){const cx=side*(half+gap)+half/2,g=vrCtx.createRadialGradient(cx,h/2,Math.min(half,h)*.22,cx,h/2,Math.max(half,h)*.72);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,`rgba(0,0,0,${vrCfg.vignette})`);vrCtx.fillStyle=g;vrCtx.fillRect(side*(half+gap),0,half,h);}
+}
 let W = innerWidth, H = innerHeight;
 const DPR = Math.min(devicePixelRatio || 1, 2);
 const UP = new THREE.Vector3(0, 1, 0);
@@ -701,7 +739,15 @@ const acts = {
   keepDraw: e => { keepDraw = !keepDraw; try { localStorage.setItem('skv-keepdraw', keepDraw ? '1' : ''); } catch {} e.textContent = 'Keep drawings: ' + (keepDraw ? 'On' : 'Off'); },
   penMode: e => { penLine = !penLine; e.textContent = penLine ? '／ Line' : '✎ Free'; toast(penLine ? 'Line: pinch at start, move, let go at end' : 'Free drawing'); },
   undo: () => strokes.pop(), clearDraw: () => { strokes.length = 0; toast('Drawings cleared'); },
-  cardboard: () => { document.body.classList.toggle('cardboard'); const on = document.body.classList.contains('cardboard'); $('#menu').hidden = true; if (on) { try { camRight.srcObject = cam.srcObject; camRight.play().catch(() => {}); } catch {} toast('Cardboard view: same live camera image in both lenses (monoscopic).'); } else { camRight.pause(); camRight.srcObject = null; toast('Exited Cardboard mode'); } },
+  cardboard: () => { document.body.classList.toggle('cardboard'); const on=document.body.classList.contains('cardboard'); $('#menu').hidden=true; $('#vrSettings').classList.remove('open'); if(on){drawVrFrame();toast('Cardboard mode active. Open ⚙ to calibrate both views.');}else toast('Exited Cardboard mode'); },
+  vrSettingsToggle: () => $('#vrSettings').classList.toggle('open'), vrSettingsClose: () => $('#vrSettings').classList.remove('open'),
+  vrGapDown:()=>{vrCfg.gap-=2;clampVr();},vrGapUp:()=>{vrCfg.gap+=2;clampVr();},
+  vrZoomDown:()=>{vrCfg.zoom-=.05;clampVr();},vrZoomUp:()=>{vrCfg.zoom+=.05;clampVr();},
+  vrXDown:()=>{vrCfg.x-=5;clampVr();},vrXUp:()=>{vrCfg.x+=5;clampVr();},
+  vrYUp:()=>{vrCfg.y-=5;clampVr();},vrYDown:()=>{vrCfg.y+=5;clampVr();},
+  vrBrightDown:()=>{vrCfg.brightness-=.1;clampVr();},vrBrightUp:()=>{vrCfg.brightness+=.1;clampVr();},
+  vrVignetteDown:()=>{vrCfg.vignette-=.05;clampVr();},vrVignetteUp:()=>{vrCfg.vignette+=.05;clampVr();},
+  vrReset:()=>{vrCfg={...vrDefaults};saveVrCfg();toast('VR calibration reset');},
   exitMode: () => setMode('ui')
 };
 function run(b){
@@ -710,7 +756,8 @@ function run(b){
   const f = acts[b.dataset.act]; f && f(b);
   if (inRing) hideRing();
 }
-document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) run(b); });
+document.addEventListener('click', e => { const b=e.target.closest('[data-act]'); if(b)run(b); });
+$('#vrSettingsBtn').addEventListener('click',()=>acts.vrSettingsToggle());
 
 /* ---------- grabbing screens and objects ---------- */
 function inQuad(x, y, qd){
@@ -1038,6 +1085,7 @@ function loop(now){
   const dt = Math.min(.1, (now - prev) / 1000); prev = now;
   updCam(); track(now);
   const tips = handle(dt);
+  drawVrFrame();
   if (touchTip) tips.push(touchTip);
   updGame(dt, tips); animObjects(dt, now / 1000);
   if (world === 'space') drawEnv();
