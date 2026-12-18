@@ -51,7 +51,12 @@ class WebPanelActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, 48, 1f)
             setOnEditorActionListener { _, actionId, _ ->
                 if (actionId == EditorInfo.IME_ACTION_GO) {
-                    loadBoth(validatedUrl(text.toString()) ?: initialUrl)
+                    val url = validatedUrl(text.toString())
+                    if (url == null) {
+                        Toast.makeText(this@WebPanelActivity, "Only HTTP and HTTPS links are supported.", Toast.LENGTH_SHORT).show()
+                    } else {
+                        loadBoth(url)
+                    }
                     true
                 } else false
             }
