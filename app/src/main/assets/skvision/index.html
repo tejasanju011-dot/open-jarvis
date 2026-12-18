@@ -16,6 +16,15 @@
 html,body{margin:0;height:100%;background:#000;color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
 #cam,#env,#gl,#fx,#hands{position:fixed;inset:0;width:100%;height:100%}
 #cam{object-fit:cover;transition:opacity .5s}
+#camRight{display:none}
+body.cardboard{background:#000}
+body.cardboard #cam{left:0;width:50%;height:100%;object-fit:cover}
+body.cardboard #camRight{display:block;position:fixed;inset:0 0 0 50%;width:50%;height:100%;object-fit:cover}
+body.cardboard #env,body.cardboard #gl,body.cardboard #world,body.cardboard #fx,body.cardboard #hands,body.cardboard #chip,body.cardboard #menuBtn,body.cardboard #shotBtn,body.cardboard #sndBtn,body.cardboard #menu,body.cardboard #ring,body.cardboard #toast{display:none!important}
+body.cardboard::before{content:"";position:fixed;z-index:8;left:50%;top:0;bottom:0;width:3px;background:#000;transform:translateX(-50%);pointer-events:none}
+body.cardboard::after{content:"";position:fixed;z-index:8;inset:0;pointer-events:none;background:radial-gradient(ellipse 48% 49% at 25% 50%,transparent 65%,rgba(0,0,0,.9) 100%),radial-gradient(ellipse 48% 49% at 75% 50%,transparent 65%,rgba(0,0,0,.9) 100%)}
+#vrExit{display:none;position:fixed;z-index:10;left:50%;bottom:22px;transform:translateX(-50%);min-height:48px;padding:0 22px;background:rgba(12,16,24,.88);border:1px solid rgba(255,255,255,.4);font-size:16px}
+body.cardboard #vrExit{display:block}
 #env{display:none}
 #gl,#fx,#hands{pointer-events:none}
 #gl{z-index:3}#fx{z-index:4}#hands{z-index:5}
@@ -105,6 +114,7 @@ button.sel{border-color:var(--acc);color:var(--acc)}
 </head>
 <body>
 <video id="cam" playsinline muted autoplay></video>
+<video id="camRight" playsinline muted autoplay aria-hidden="true"></video>
 <canvas id="env"></canvas>
 <canvas id="gl"></canvas>
 <div id="world"></div>
@@ -129,6 +139,8 @@ button.sel{border-color:var(--acc);color:var(--acc)}
   <div id="menu" hidden>
     <h3>Play</h3>
     <div class="row"><button data-act="draw">Air draw</button><button data-act="game">Pop game</button><button data-act="obj">Add 3D object</button><button data-act="stHere">Stocks</button></div>
+    <h3>Headset</h3>
+    <div class="row"><button data-act="cardboard">🥽 Enter Google Cardboard VR</button></div>
     <h3>World</h3>
     <div class="row"><button data-act="room" id="bRoom" class="sel">My room</button><button data-act="space" id="bSpace">Space</button></div>
     <h3>PS5 cast</h3>
@@ -149,6 +161,7 @@ button.sel{border-color:var(--acc);color:var(--acc)}
   <div id="shot" hidden><img id="shotImg" alt="SK Vision snapshot"><p>Long-press the picture to save it to Photos</p>
     <div class="row" style="justify-content:center"><button id="shareB">Share</button><button data-act="shotClose">Close</button></div></div>
 </div>
+<button id="vrExit" data-act="cardboard">Exit VR</button>
 
 <div id="start">
   <div class="card">
@@ -169,7 +182,7 @@ import * as THREE from 'three';
 import {CSS3DRenderer, CSS3DObject} from 'three/addons/renderers/CSS3DRenderer.js';
 {
 const $ = s => document.querySelector(s);
-const cam = $('#cam'), env = $('#env'), hc = $('#hands'), fxc = $('#fx');
+const cam = $('#cam'), camRight = $('#camRight'), env = $('#env'), hc = $('#hands'), fxc = $('#fx');
 const hx = hc.getContext('2d'), ex = env.getContext('2d'), fx = fxc.getContext('2d');
 let W = innerWidth, H = innerHeight;
 const DPR = Math.min(devicePixelRatio || 1, 2);
@@ -688,6 +701,7 @@ const acts = {
   keepDraw: e => { keepDraw = !keepDraw; try { localStorage.setItem('skv-keepdraw', keepDraw ? '1' : ''); } catch {} e.textContent = 'Keep drawings: ' + (keepDraw ? 'On' : 'Off'); },
   penMode: e => { penLine = !penLine; e.textContent = penLine ? '／ Line' : '✎ Free'; toast(penLine ? 'Line: pinch at start, move, let go at end' : 'Free drawing'); },
   undo: () => strokes.pop(), clearDraw: () => { strokes.length = 0; toast('Drawings cleared'); },
+  cardboard: () => { document.body.classList.toggle('cardboard'); const on = document.body.classList.contains('cardboard'); $('#menu').hidden = true; if (on) { try { camRight.srcObject = cam.srcObject; camRight.play().catch(() => {}); } catch {} toast('Cardboard view: same live camera image in both lenses (monoscopic).'); } else { camRight.pause(); camRight.srcObject = null; toast('Exited Cardboard mode'); } },
   exitMode: () => setMode('ui')
 };
 function run(b){
@@ -1055,6 +1069,7 @@ $('#go').addEventListener('click', async () => {
     st('Opening camera…');
     const s = await navigator.mediaDevices.getUserMedia({audio: false, video: {facingMode: {ideal: 'environment'}, width: {ideal: 1280}, height: {ideal: 720}}});
     cam.srcObject = s; await cam.play();
+    camRight.srcObject = s; camRight.play().catch(() => {});
   } catch {
     st('Camera blocked. Open this link in Safari and allow camera access.'); $('#go').disabled = false; return;
   }
