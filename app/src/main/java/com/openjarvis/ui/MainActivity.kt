@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity() {
                         onStartOverlay = { startOverlayService() },
                         onOpenSettings = { openSettings() },
                         onOpenTasks = { showCommandScreen = true },
+                        onOpenVision = { startActivity(Intent(this@MainActivity, com.openjarvis.vision.SkVisionActivity::class.java)) },
                         graphifyRepo = graphifyRepo,
                         modifier = Modifier.fillMaxSize()
                     )
