@@ -209,10 +209,10 @@ const $ = s => document.querySelector(s);
 const cam = $('#cam'), camRight = $('#camRight'), env = $('#env'), hc = $('#hands'), fxc = $('#fx');
 const hx = hc.getContext('2d'), ex = env.getContext('2d'), fx = fxc.getContext('2d');
 const vrCanvas=$('#vrView'), vrCtx=vrCanvas.getContext('2d');
-const vrDefaults={gap:10,zoom:1,x:0,y:0,brightness:1,vignette:.55}; let vrCfg={...vrDefaults};
+const vrDefaults={gap:64,zoom:1,x:0,y:0,brightness:1,vignette:.38}; let vrCfg={...vrDefaults};
 try{vrCfg={...vrDefaults,...JSON.parse(localStorage.getItem('skv-cardboard-calibration')||'{}')};}catch{}
 function saveVrCfg(){try{localStorage.setItem('skv-cardboard-calibration',JSON.stringify(vrCfg));}catch{}}
-function clampVr(){vrCfg.gap=THREE.MathUtils.clamp(vrCfg.gap,0,48);vrCfg.zoom=THREE.MathUtils.clamp(vrCfg.zoom,1,2);vrCfg.x=THREE.MathUtils.clamp(vrCfg.x,-100,100);vrCfg.y=THREE.MathUtils.clamp(vrCfg.y,-100,100);vrCfg.brightness=THREE.MathUtils.clamp(vrCfg.brightness,.5,1.8);vrCfg.vignette=THREE.MathUtils.clamp(vrCfg.vignette,0,.9);saveVrCfg();}
+function clampVr(){vrCfg.gap=THREE.MathUtils.clamp(vrCfg.gap,0,180);vrCfg.zoom=THREE.MathUtils.clamp(vrCfg.zoom,1,2);vrCfg.x=THREE.MathUtils.clamp(vrCfg.x,-100,100);vrCfg.y=THREE.MathUtils.clamp(vrCfg.y,-100,100);vrCfg.brightness=THREE.MathUtils.clamp(vrCfg.brightness,.5,1.8);vrCfg.vignette=THREE.MathUtils.clamp(vrCfg.vignette,0,.9);saveVrCfg();}
 function drawVrFrame(){
  if(!document.body.classList.contains('cardboard')||cam.readyState<2)return;
  const dpr=Math.min(devicePixelRatio||1,2),w=Math.round(innerWidth*dpr),h=Math.round(innerHeight*dpr);
@@ -742,7 +742,7 @@ const acts = {
   undo: () => strokes.pop(), clearDraw: () => { strokes.length = 0; toast('Drawings cleared'); },
   cardboard: () => { document.body.classList.toggle('cardboard'); const on=document.body.classList.contains('cardboard'); $('#menu').hidden=true; $('#vrSettings').classList.remove('open'); if(on){drawVrFrame();toast('Cardboard mode active. Open ⚙ to calibrate both views.');}else toast('Exited Cardboard mode'); },
   vrSettingsToggle: () => $('#vrSettings').classList.toggle('open'), vrSettingsClose: () => $('#vrSettings').classList.remove('open'),
-  vrGapDown:()=>{vrCfg.gap-=2;clampVr();},vrGapUp:()=>{vrCfg.gap+=2;clampVr();},
+  vrGapDown:()=>{vrCfg.gap-=8;clampVr();},vrGapUp:()=>{vrCfg.gap+=8;clampVr();},
   vrZoomDown:()=>{vrCfg.zoom-=.05;clampVr();},vrZoomUp:()=>{vrCfg.zoom+=.05;clampVr();},
   vrZoom1x:()=>{vrCfg.zoom=1;clampVr();toast('Camera zoom set to 1×');},
   vrZoom2x:()=>{vrCfg.zoom=2;clampVr();toast('Camera zoom set to 2× (digital crop)');},
