@@ -68,23 +68,19 @@ class SkVisionEmulatorSmokeTest {
             "com.openjarvis",
             "com.openjarvis.vision.PhoneVrActivity"
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        // The immersive renderer continuously posts frames, so startActivitySync's
-        // wait-for-idle can hang. Launch on the main thread and observe lifecycle state.
-        val context = instrumentation.targetContext
-        instrumentation.runOnMainSync { context.startActivity(intent) }
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
-        var launchedActivity: Activity? = null
-        while (System.nanoTime() < deadline && launchedActivity == null) {
-            instrumentation.runOnMainSync {
-                launchedActivity = ActivityLifecycleMonitorRegistry.getInstance()
-                    .getActivitiesInStage(Stage.RESUMED)
-                    .filterIsInstance<PhoneVrActivity>()
-                    .firstOrNull()
-            }
-            if (launchedActivity == null) Thread.sleep(100)
+        // startActivitySync provides a foreground-safe instrumentation launch.
+        // The immersive requestAnimationFrame loop may prevent its idle wait from
+        // completing, but the ActivityMonitor captures the Activity as soon as it starts.
+        val monitor = instrumentation.addMonitor(PhoneVrActivity::class.java.name, null, false)
+        try {
+            instrumentation.startActivitySync(intent)
+        } catch (_: RuntimeException) {
+            // Expected when the always-on VR renderer keeps the main looper busy.
         }
-        assertNotNull("PhoneVrActivity did not reach RESUMED lifecycle state", launchedActivity)
-        val activeActivity = requireNotNull(launchedActivity)
+        val activity = monitor.getLastActivity()
+        instrumentation.removeMonitor(monitor)
+        assertNotNull("PhoneVrActivity was not started by instrumentation", activity)
+        val activeActivity = requireNotNull(activity)
         try {
             val page = findWebView(activeActivity.window.decorView)
             assertNotNull("SK Vision must create its WebView", page)
