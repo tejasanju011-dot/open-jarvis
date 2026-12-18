@@ -116,8 +116,12 @@ class PhoneVrActivity : Activity(), SensorEventListener {
 
                 override fun onPermissionRequest(request: PermissionRequest) {
                     runOnUiThread {
+                        val trustedLocalOrigin =
+                            request.origin.scheme == "https" &&
+                            request.origin.host == "appassets.androidplatform.net"
                         val wantsVideo = request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
-                        if (!wantsVideo) {
+                        if (!trustedLocalOrigin || !wantsVideo ||
+                            request.resources.any { it != PermissionRequest.RESOURCE_VIDEO_CAPTURE }) {
                             request.deny()
                         } else if (ContextCompat.checkSelfPermission(this@PhoneVrActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
                             request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
