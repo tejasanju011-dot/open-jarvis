@@ -169,6 +169,33 @@ import * as THREE from 'three';
 import {CSS3DRenderer, CSS3DObject} from 'three/addons/renderers/CSS3DRenderer.js';
 {
 const $ = s => document.querySelector(s);
+
+// Origin-restricted Android capability bridge. Requests are correlated and bounded;
+// the native side accepts messages only from this trusted top-level workspace origin.
+const nativeRequests = new Map();
+let nativeRequestSequence = 0;
+window.JarvisNative?.addEventListener('message', event => {
+  let response;
+  try { response = JSON.parse(event.data); } catch { return; }
+  const pending = nativeRequests.get(response.id);
+  if (!pending) return;
+  nativeRequests.delete(response.id);
+  if (response.ok) pending.resolve(response.result);
+  else pending.reject(new Error(response.error || 'Native request failed'));
+});
+window.jarvisNativeRequest = (action, payload = {}) => new Promise((resolve, reject) => {
+  if (!window.JarvisNative?.postMessage) return reject(new Error('Native workspace bridge unavailable'));
+  const id = 'jarvis-' + (++nativeRequestSequence);
+  nativeRequests.set(id, {resolve, reject});
+  window.JarvisNative.postMessage(JSON.stringify({id, action, ...payload}));
+  setTimeout(() => {
+    const pending = nativeRequests.get(id);
+    if (!pending) return;
+    nativeRequests.delete(id);
+    pending.reject(new Error('Native request timed out'));
+  }, 10000);
+});
+
 const cam = $('#cam'), env = $('#env'), hc = $('#hands'), fxc = $('#fx');
 const hx = hc.getContext('2d'), ex = env.getContext('2d'), fx = fxc.getContext('2d');
 let W = innerWidth, H = innerHeight;
