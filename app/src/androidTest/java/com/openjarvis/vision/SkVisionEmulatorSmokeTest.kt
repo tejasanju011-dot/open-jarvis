@@ -43,6 +43,24 @@ class SkVisionEmulatorSmokeTest {
     }
 
     @Test
+    fun trustedNativeBridgeIsInjectedAndResponds() = withWorkspace { page ->
+        assertEquals("true", awaitJavascript(page, """
+            typeof window.JarvisNative?.postMessage === 'function' &&
+            typeof window.jarvisNativeRequest === 'function'
+        """.trimIndent()))
+        awaitJavascript(page, """
+            window.jarvisNativeRequest('getAgentStatus')
+                .then(value => window.__jarvisBridgeResponded = typeof value === 'string')
+                .catch(() => window.__jarvisBridgeResponded = false);
+            true
+        """.trimIndent())
+        assertTrue(
+            "Trusted native bridge did not return an agent status",
+            waitForJavascript(page, "window.__jarvisBridgeResponded === true", 8)
+        )
+    }
+
+    @Test
     fun touchControlsRespondToPointerAndClickEvents() = withWorkspace { page ->
         assertEquals("true", awaitJavascript(page, """
             const menu = document.getElementById('menu');
