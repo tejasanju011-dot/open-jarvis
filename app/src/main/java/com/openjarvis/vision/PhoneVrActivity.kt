@@ -23,6 +23,10 @@ import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.webkit.WebViewAssetLoader
+import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.WebMessageCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import com.openjarvis.OpenJarvisApplication
 import com.openjarvis.agent.AgentCore
 import org.json.JSONArray
@@ -133,6 +137,75 @@ class PhoneVrActivity : Activity(), SensorEventListener {
             }
         }
         setContentView(webView)
+        // Expose native capabilities only to the trusted local main-frame origin.
+        // Unlike addJavascriptInterface, WebMessageListener does not expose the API to
+        // arbitrary cross-origin iframes embedded by the workspace.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(
+                webView,
+                "JarvisNative",
+                setOf("https://appassets.androidplatform.net"),
+                object : WebViewCompat.WebMessageListener {
+                    override fun onPostMessage(
+                        view: WebView,
+                        message: WebMessageCompat,
+                        sourceOrigin: Uri,
+                        isMainFrame: Boolean,
+                        replyProxy: JavaScriptReplyProxy
+                    ) {
+                        if (!isMainFrame ||
+                            sourceOrigin.scheme != "https" ||
+                            sourceOrigin.host != "appassets.androidplatform.net" ||
+                            (sourceOrigin.port != -1 && sourceOrigin.port != 443)
+                        ) return
+
+                        val request = runCatching { JSONObject(message.data ?: return) }.getOrNull() ?: return
+                        val requestId = request.optString("id")
+                        if (!requestId.matches(Regex("[A-Za-z0-9_-]{1,80}"))) return
+
+                        val response = runCatching {
+                            val bridge = VrBridge()
+                            val result: Any = when (request.optString("action")) {
+                                "listApps" -> JSONArray(bridge.listApps())
+                                "launchApp" -> bridge.launchApp(request.optString("packageName"))
+                                "openWebPanel" -> bridge.openWebPanel(request.optString("url"))
+                                "openWeb" -> bridge.openWeb(request.optString("url"))
+                                "detectHands" -> {
+                                    bridge.detectHands(request.optString("image"), request.optString("callbackId"))
+                                    true
+                                }
+                                "recognizeText" -> {
+                                    bridge.recognizeText(request.optString("image"), request.optString("callbackId"))
+                                    true
+                                }
+                                "submitCommand" -> bridge.submitCommand(request.optString("command"))
+                                "getAgentStatus" -> bridge.getAgentStatus()
+                                "requestScreenMirror" -> {
+                                    bridge.requestScreenMirror()
+                                    true
+                                }
+                                "stopScreenMirror" -> {
+                                    bridge.stopScreenMirror()
+                                    true
+                                }
+                                "closeVr" -> {
+                                    bridge.closeVr()
+                                    true
+                                }
+                                else -> throw IllegalArgumentException("Unsupported native action")
+                            }
+                            JSONObject().put("id", requestId).put("ok", true).put("result", result).toString()
+                        }.getOrElse { error ->
+                            JSONObject().put("id", requestId).put("ok", false)
+                                .put("error", error.message ?: "Native request failed").toString()
+                        }
+                        runCatching { replyProxy.postMessage(response) }
+                    }
+                }
+            )
+        } else {
+            publishSensorStatus("Native workspace bridge unavailable: update Android System WebView.")
+        }
         webView.loadUrl("https://appassets.androidplatform.net/assets/sk-vision/index.html")
     }
 
